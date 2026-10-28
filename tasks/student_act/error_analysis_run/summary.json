@@ -1,0 +1,240 @@
+{
+  "checkpoint": "/workspace/runs/act_dinov3_frozen_bs128_chunk10_refine_final/final_best_retrain_frozen_refine_imagenetnorm/checkpoint_best.pt",
+  "n_test_frames": 12500,
+  "reg_metrics": {
+    "test/reg/rmse": 0.11403026431798935,
+    "test/reg/mae": 0.05226976051926613,
+    "test/reg/r2_mean": 0.9812593460083008,
+    "test/reg/nrmse_mean": 0.13193927705287933,
+    "test/reg/nrmse_worst": 0.20880278944969177,
+    "test/reg/rmse_per_dim/shoulder_pitch": 0.1614944040775299,
+    "test/reg/mae_per_dim/shoulder_pitch": 0.06561347842216492,
+    "test/reg/nrmse_per_dim/shoulder_pitch": 0.12224124372005463,
+    "test/reg/r2_per_dim/shoulder_pitch": 0.9850569367408752,
+    "test/reg/residual_bias_per_dim/shoulder_pitch": -0.014926465228199959,
+    "test/reg/p95_abs_error_per_dim/shoulder_pitch": 0.3137422204017639,
+    "test/reg/pearson_corr_per_dim/shoulder_pitch": 0.9931744933128357,
+    "test/reg/rmse_per_dim/shoulder_roll": 0.14079321920871735,
+    "test/reg/mae_per_dim/shoulder_roll": 0.0650172084569931,
+    "test/reg/nrmse_per_dim/shoulder_roll": 0.20880278944969177,
+    "test/reg/r2_per_dim/shoulder_roll": 0.9564010500907898,
+    "test/reg/residual_bias_per_dim/shoulder_roll": 0.0005041201366111636,
+    "test/reg/p95_abs_error_per_dim/shoulder_roll": 0.27050161361694336,
+    "test/reg/pearson_corr_per_dim/shoulder_roll": 0.9783158302307129,
+    "test/reg/rmse_per_dim/shoulder_yaw": 0.08909288793802261,
+    "test/reg/mae_per_dim/shoulder_yaw": 0.0503481961786747,
+    "test/reg/nrmse_per_dim/shoulder_yaw": 0.16089297831058502,
+    "test/reg/r2_per_dim/shoulder_yaw": 0.9741132259368896,
+    "test/reg/residual_bias_per_dim/shoulder_yaw": -0.007954876869916916,
+    "test/reg/p95_abs_error_per_dim/shoulder_yaw": 0.19129803776741028,
+    "test/reg/pearson_corr_per_dim/shoulder_yaw": 0.9873102903366089,
+    "test/reg/rmse_per_dim/elbow": 0.13769689202308655,
+    "test/reg/mae_per_dim/elbow": 0.06855117529630661,
+    "test/reg/nrmse_per_dim/elbow": 0.09370443969964981,
+    "test/reg/r2_per_dim/elbow": 0.9912194013595581,
+    "test/reg/residual_bias_per_dim/elbow": 0.005345403682440519,
+    "test/reg/p95_abs_error_per_dim/elbow": 0.28506040573120117,
+    "test/reg/pearson_corr_per_dim/elbow": 0.9956735968589783,
+    "test/reg/rmse_per_dim/wrist_yaw": 0.11060706526041031,
+    "test/reg/mae_per_dim/wrist_yaw": 0.060397446155548096,
+    "test/reg/nrmse_per_dim/wrist_yaw": 0.08672302216291428,
+    "test/reg/r2_per_dim/wrist_yaw": 0.9924790859222412,
+    "test/reg/residual_bias_per_dim/wrist_yaw": -0.006708973087370396,
+    "test/reg/p95_abs_error_per_dim/wrist_yaw": 0.2435297816991806,
+    "test/reg/pearson_corr_per_dim/wrist_yaw": 0.9963167905807495,
+    "test/reg/rmse_per_dim/wrist_roll": 0.08996874839067459,
+    "test/reg/mae_per_dim/wrist_roll": 0.04274054616689682,
+    "test/reg/nrmse_per_dim/wrist_roll": 0.14084134995937347,
+    "test/reg/r2_per_dim/wrist_roll": 0.98016357421875,
+    "test/reg/residual_bias_per_dim/wrist_roll": 0.001497172866947949,
+    "test/reg/p95_abs_error_per_dim/wrist_roll": 0.1623922437429428,
+    "test/reg/pearson_corr_per_dim/wrist_roll": 0.9901238083839417,
+    "test/reg/rmse_per_dim/wrist_pitch": 0.11487080901861191,
+    "test/reg/mae_per_dim/wrist_pitch": 0.04676877707242966,
+    "test/reg/nrmse_per_dim/wrist_pitch": 0.10220234096050262,
+    "test/reg/r2_per_dim/wrist_pitch": 0.9895545840263367,
+    "test/reg/residual_bias_per_dim/wrist_pitch": -0.008703215047717094,
+    "test/reg/p95_abs_error_per_dim/wrist_pitch": 0.20626050233840942,
+    "test/reg/pearson_corr_per_dim/wrist_pitch": 0.9949233531951904,
+    "test/reg/rmse_per_dim/alpha_fingers": 0.07936809957027435,
+    "test/reg/mae_per_dim/alpha_fingers": 0.03701283410191536,
+    "test/reg/nrmse_per_dim/alpha_fingers": 0.1540440171957016,
+    "test/reg/r2_per_dim/alpha_fingers": 0.9762702584266663,
+    "test/reg/residual_bias_per_dim/alpha_fingers": 0.0064908722415566444,
+    "test/reg/p95_abs_error_per_dim/alpha_fingers": 0.15366145968437195,
+    "test/reg/pearson_corr_per_dim/alpha_fingers": 0.988339900970459,
+    "test/reg/rmse_per_dim/alpha_thumb": 0.06634815782308578,
+    "test/reg/mae_per_dim/alpha_thumb": 0.033978141844272614,
+    "test/reg/nrmse_per_dim/alpha_thumb": 0.11800131946802139,
+    "test/reg/r2_per_dim/alpha_thumb": 0.9860755801200867,
+    "test/reg/residual_bias_per_dim/alpha_thumb": 0.0019481057533994317,
+    "test/reg/p95_abs_error_per_dim/alpha_thumb": 0.12821464240550995,
+    "test/reg/pearson_corr_per_dim/alpha_thumb": 0.9933988451957703
+  },
+  "motion_metrics": {
+    "val/motion/action_rate_rms": 0.24435043232087805,
+    "val/motion/action_accel_rms": 0.07360986239580931
+  },
+  "cluster_profiles": [
+    {
+      "cluster": 0,
+      "n_frames": 7068,
+      "mean_error_per_dim": {
+        "shoulder_pitch": 0.005299367010593414,
+        "shoulder_roll": 0.014616080559790134,
+        "shoulder_yaw": 0.01896478794515133,
+        "elbow": 0.01715223491191864,
+        "wrist_yaw": 0.017678558826446533,
+        "wrist_roll": 0.013383467681705952,
+        "wrist_pitch": 0.006877025589346886,
+        "alpha_fingers": 0.011991641484200954,
+        "alpha_thumb": 0.012091918848454952
+      },
+      "dominant_error_dims": [
+        "shoulder_yaw",
+        "wrist_yaw",
+        "elbow"
+      ]
+    },
+    {
+      "cluster": 1,
+      "n_frames": 1275,
+      "mean_error_per_dim": {
+        "shoulder_pitch": 0.21761959791183472,
+        "shoulder_roll": 0.16062287986278534,
+        "shoulder_yaw": 0.13277576863765717,
+        "elbow": 0.18566179275512695,
+        "wrist_yaw": 0.13422124087810516,
+        "wrist_roll": 0.06831745058298111,
+        "wrist_pitch": 0.13175109028816223,
+        "alpha_fingers": 0.04572189226746559,
+        "alpha_thumb": 0.06568437814712524
+      },
+      "dominant_error_dims": [
+        "shoulder_pitch",
+        "elbow",
+        "shoulder_roll"
+      ]
+    },
+    {
+      "cluster": 2,
+      "n_frames": 622,
+      "mean_error_per_dim": {
+        "shoulder_pitch": 0.10576654225587845,
+        "shoulder_roll": 0.15874230861663818,
+        "shoulder_yaw": 0.08107063919305801,
+        "elbow": 0.1511421948671341,
+        "wrist_yaw": 0.16841718554496765,
+        "wrist_roll": 0.17512643337249756,
+        "wrist_pitch": 0.08449795097112656,
+        "alpha_fingers": 0.1929638534784317,
+        "alpha_thumb": 0.10617736726999283
+      },
+      "dominant_error_dims": [
+        "alpha_fingers",
+        "wrist_roll",
+        "wrist_yaw"
+      ]
+    },
+    {
+      "cluster": 3,
+      "n_frames": 3159,
+      "mean_error_per_dim": {
+        "shoulder_pitch": 0.08331964164972305,
+        "shoulder_roll": 0.08579283207654953,
+        "shoulder_yaw": 0.06160186976194382,
+        "elbow": 0.08497560024261475,
+        "wrist_yaw": 0.08087564259767532,
+        "wrist_roll": 0.05583062395453453,
+        "wrist_pitch": 0.060458697378635406,
+        "alpha_fingers": 0.048655517399311066,
+        "alpha_thumb": 0.040205154567956924
+      },
+      "dominant_error_dims": [
+        "shoulder_roll",
+        "elbow",
+        "shoulder_pitch"
+      ]
+    },
+    {
+      "cluster": 4,
+      "n_frames": 44,
+      "mean_error_per_dim": {
+        "shoulder_pitch": 0.5214967131614685,
+        "shoulder_roll": 0.8817850351333618,
+        "shoulder_yaw": 0.19069203734397888,
+        "elbow": 0.4490754306316376,
+        "wrist_yaw": 0.3946628272533417,
+        "wrist_roll": 0.7208914756774902,
+        "wrist_pitch": 0.9910547137260437,
+        "alpha_fingers": 0.29677820205688477,
+        "alpha_thumb": 0.3858717679977417
+      },
+      "dominant_error_dims": [
+        "wrist_pitch",
+        "shoulder_roll",
+        "wrist_roll"
+      ]
+    },
+    {
+      "cluster": 5,
+      "n_frames": 332,
+      "mean_error_per_dim": {
+        "shoulder_pitch": 0.4617707133293152,
+        "shoulder_roll": 0.28933387994766235,
+        "shoulder_yaw": 0.21868549287319183,
+        "elbow": 0.3516000211238861,
+        "wrist_yaw": 0.24481022357940674,
+        "wrist_roll": 0.10705038905143738,
+        "wrist_pitch": 0.24357494711875916,
+        "alpha_fingers": 0.09886670112609863,
+        "alpha_thumb": 0.13700194656848907
+      },
+      "dominant_error_dims": [
+        "shoulder_pitch",
+        "elbow",
+        "shoulder_roll"
+      ]
+    }
+  ],
+  "cluster_representative_frames": {
+    "0": [
+      "/workspace/error_analysis_run/cluster_frames/cluster0_rank0_l2err0.189.png",
+      "/workspace/error_analysis_run/cluster_frames/cluster0_rank1_l2err0.187.png",
+      "/workspace/error_analysis_run/cluster_frames/cluster0_rank2_l2err0.187.png",
+      "/workspace/error_analysis_run/cluster_frames/cluster0_rank3_l2err0.185.png"
+    ],
+    "1": [
+      "/workspace/error_analysis_run/cluster_frames/cluster1_rank0_l2err0.827.png",
+      "/workspace/error_analysis_run/cluster_frames/cluster1_rank1_l2err0.809.png",
+      "/workspace/error_analysis_run/cluster_frames/cluster1_rank2_l2err0.796.png",
+      "/workspace/error_analysis_run/cluster_frames/cluster1_rank3_l2err0.795.png"
+    ],
+    "2": [
+      "/workspace/error_analysis_run/cluster_frames/cluster2_rank0_l2err1.272.png",
+      "/workspace/error_analysis_run/cluster_frames/cluster2_rank1_l2err1.239.png",
+      "/workspace/error_analysis_run/cluster_frames/cluster2_rank2_l2err1.185.png",
+      "/workspace/error_analysis_run/cluster_frames/cluster2_rank3_l2err1.105.png"
+    ],
+    "3": [
+      "/workspace/error_analysis_run/cluster_frames/cluster3_rank0_l2err0.512.png",
+      "/workspace/error_analysis_run/cluster_frames/cluster3_rank1_l2err0.472.png",
+      "/workspace/error_analysis_run/cluster_frames/cluster3_rank2_l2err0.461.png",
+      "/workspace/error_analysis_run/cluster_frames/cluster3_rank3_l2err0.449.png"
+    ],
+    "4": [
+      "/workspace/error_analysis_run/cluster_frames/cluster4_rank0_l2err2.731.png",
+      "/workspace/error_analysis_run/cluster_frames/cluster4_rank1_l2err2.712.png",
+      "/workspace/error_analysis_run/cluster_frames/cluster4_rank2_l2err2.683.png",
+      "/workspace/error_analysis_run/cluster_frames/cluster4_rank3_l2err2.644.png"
+    ],
+    "5": [
+      "/workspace/error_analysis_run/cluster_frames/cluster5_rank0_l2err2.006.png",
+      "/workspace/error_analysis_run/cluster_frames/cluster5_rank1_l2err1.882.png",
+      "/workspace/error_analysis_run/cluster_frames/cluster5_rank2_l2err1.824.png",
+      "/workspace/error_analysis_run/cluster_frames/cluster5_rank3_l2err1.800.png"
+    ]
+  },
+  "saliency_worst_mean_energy": 47.73087024688721,
+  "saliency_best_mean_energy": 55.024606704711914
+}

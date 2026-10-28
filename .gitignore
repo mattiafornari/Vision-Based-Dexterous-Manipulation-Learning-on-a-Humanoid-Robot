@@ -3,3 +3,5 @@ __pycache__
 rotate_image.py
 .cache
 
+tasks/student_act/checkpoint_best.pt
+tasks/student_act/act_dinov3_convnext.onnx
