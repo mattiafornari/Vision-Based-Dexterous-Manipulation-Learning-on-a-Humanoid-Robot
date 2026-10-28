@@ -1,0 +1,58 @@
+{
+  "provenance": {
+    "checkpoint": "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/checkpoints_teacher/teacher_v30/model_17400.pt",
+    "task": "Isaac-PickPlace-G1-InspireFTP-Teacher-Flat-v0",
+    "eval_config": null,
+    "eval_seed": 0,
+    "num_envs": 64,
+    "timestamp": "2026-08-30T20:26:52"
+  },
+  "num_episodes": 320,
+  "phase_success_rate": {
+    "near": 1.0,
+    "touch": 1.0,
+    "thumb_grasp": 1.0,
+    "lift": 1.0,
+    "release": 1.0,
+    "success": 0.975
+  },
+  "lift_sustained_2s_rate": 0.0,
+  "dropped_after_lift_rate": 0.359375,
+  "termination_breakdown": {
+    "time_out": 1.0
+  },
+  "cycle_time_s": {
+    "mean": 1.8748076923076924,
+    "std": 0.13625001130955566,
+    "n": 312
+  },
+  "grip_at_liftoff": {
+    "mean": 0.7950340271927416,
+    "std": 0.16038833677787956,
+    "n": 320
+  },
+  "grasp_slip_m": {
+    "mean": 0.1761227457318455,
+    "std": 0.017374711775938124,
+    "n": 320
+  },
+  "min_tip_sdf_m": {
+    "mean": -0.02410351609578356,
+    "std": 0.0028014038046301204,
+    "n": 320
+  },
+  "motion_quality": {
+    "arm": {
+      "joint_accel_rms": 15.013220936284698,
+      "joint_jerk_rms": 1143.5525913225106,
+      "limit_violation_rate": 0.0006127232142857143
+    },
+    "hand": {
+      "joint_accel_rms": 15.592830661978205,
+      "joint_jerk_rms": 957.5415813177966,
+      "limit_violation_rate": 0.0031614583333333334
+    }
+  },
+  "action_rate_rms": 0.5717670678048726,
+  "action_accel_rms": 0.7341410858933154
+}

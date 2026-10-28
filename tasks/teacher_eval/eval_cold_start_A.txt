@@ -1,0 +1,210 @@
+| Index | Name            | Time Out |
++-------+-----------------+----------+
+|   0   | time_out        |   True   |
+|   1   | object_dropping |  False   |
++-------+-----------------+----------+
+
+[INFO] Reward Manager:  <RewardManager> contains 26 active terms.
++---------------------------------------+
+|          Active Reward Terms          |
++-------+--------------------+----------+
+| Index | Name               |   Weight |
++-------+--------------------+----------+
+|   0   | reach              |      1.0 |
+|   1   | grasp              |      2.0 |
+|   2   | lift               |     30.0 |
+|   3   | place              |     25.0 |
+|   4   | release            |      5.0 |
+|   5   | success            |     60.0 |
+|   6   | drag               |    -20.0 |
+|   7   | lean               |     -5.0 |
+|   8   | joint_vel          |  -0.0005 |
+|   9   | torque_limit       |   -0.001 |
+|   10  | action_rate        |    -0.01 |
+|   11  | joint_acc          | -2.5e-07 |
+|   12  | m_near             |    0.001 |
+|   13  | m_touch            |    0.001 |
+|   14  | m_ht               |    0.001 |
+|   15  | m_thumb            |    0.001 |
+|   16  | m_thumb_grasp      |    0.001 |
+|   17  | d_reach            |    0.001 |
+|   18  | d_force            |    0.001 |
+|   19  | d_lift_h           |    0.001 |
+|   20  | d_place_xy         |    0.001 |
+|   21  | m_release          |    0.001 |
+|   22  | m_lift             |    0.001 |
+|   23  | m_place            |    0.001 |
+|   24  | m_place_scratch    |    0.001 |
+|   25  | m_success_terminal |     0.01 |
++-------+--------------------+----------+
+
+[INFO] Curriculum Manager:  <CurriculumManager> contains 0 active terms.
++----------------------+
+| Active Curriculum Terms |
++-----------+----------+
+|   Index   | Name     |
++-----------+----------+
++-----------+----------+
+
+[INFO]: Completed setting up the environment...
+[INFO] Not a TorchScript file (error: RuntimeError), loading as regular checkpoint...
+[INFO] Loading model checkpoint from: /home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/checkpoints_teacher/teacher_v30/model_17400.pt
+Actor MLP: SimpleMLP(
+  (layers): Sequential(
+    (0): Linear(in_features=49, out_features=256, bias=True)
+    (1): ELU(alpha=1.0)
+    (2): Linear(in_features=256, out_features=128, bias=True)
+    (3): ELU(alpha=1.0)
+    (4): Linear(in_features=128, out_features=64, bias=True)
+    (5): ELU(alpha=1.0)
+    (6): Linear(in_features=64, out_features=9, bias=True)
+  )
+)
+Critic MLP: SimpleMLP(
+  (layers): Sequential(
+    (0): Linear(in_features=63, out_features=256, bias=True)
+    (1): ELU(alpha=1.0)
+    (2): Linear(in_features=256, out_features=128, bias=True)
+    (3): ELU(alpha=1.0)
+    (4): Linear(in_features=128, out_features=64, bias=True)
+    (5): ELU(alpha=1.0)
+    (6): Linear(in_features=64, out_features=1, bias=True)
+  )
+)
+[INFO] Successfully loaded regular checkpoint
+[INFO] Successfully exported policy to JIT and ONNX
+[INFO] Task senza command manager — skip VelocityHeightScheduler.
+[INFO] Running default motion metrics evaluator.
+[INFO] Saving all trajectory fields.
+[INFO] Using joint groups from config: ['arm', 'hand']
+[INFO] Will collect 320 episodes (16 envs × 20 episodes each)
+[INFO] Building joint groups from 53 joints
+[INFO] Group 'arm': 7 joints - ['left_shoulder_pitch_joint', 'left_shoulder_roll_joint', 'left_shoulder_yaw_joint', 'left_elbow_joint', 'left_wrist_roll_joint', 'left_wrist_pitch_joint', 'left_wrist_yaw_joint']
+[INFO] Group 'hand': 6 joints - ['L_index_proximal_joint', 'L_middle_proximal_joint', 'L_pinky_proximal_joint', 'L_ring_proximal_joint', 'L_thumb_proximal_yaw_joint', 'L_thumb_proximal_pitch_joint']
+[INFO] Group 'default': 40 unassigned joints
+Initialized SmoothnessMetrics with joint groups:
+  arm: 7 joints (indices [11, 15, 19]...)
+  hand: 6 joints (indices [29, 30, 31]...)
+  default: 40 joints (indices [0, 1, 2]...)
+Evaluating policy:   0%|                        | 0/320 [00:00<?, ?it/s][INFO] Episode numbering mode: sequential (multiple episodes per env)
+       16 envs × 20 episodes = 320 total
+[INFO] Running evaluation...
+Evaluated: 16/320 | Success rate: 1.000:   5%| | 16/320 [00:25<08:02,  1[pickplace_eval_metrics] episodi completati: 16 (25s trascorsi)
+Evaluated: 32/320 | Success rate: 1.000:  10%| | 32/320 [00:50<07:30,  1[pickplace_eval_metrics] episodi completati: 32 (50s trascorsi)
+Evaluated: 48/320 | Success rate: 1.000:  15%|▏| 48/320 [01:14<07:03,  1[pickplace_eval_metrics] episodi completati: 48 (75s trascorsi)
+Evaluated: 64/320 | Success rate: 1.000:  20%|▏| 64/320 [01:39<06:38,  1[pickplace_eval_metrics] episodi completati: 64 (100s trascorsi)
+Evaluated: 80/320 | Success rate: 1.000:  25%|▎| 80/320 [02:04<06:12,  1[pickplace_eval_metrics] episodi completati: 80 (125s trascorsi)
+Evaluated: 80/320 | Success rate: 1.000:  25%|▎| 80/320 [02:29<06:12,  1
+High acceleration detected in env 13:
+  Max: 538.30 rad/s², Mean: 0.91 rad/s²
+  Shape: torch.Size([400, 53]), Num frames: 400
+  Occurs at frame 79/400
+
+High acceleration detected in env 0:
+  Max: 538.30 rad/s², Mean: 2.11 rad/s²
+  Shape: torch.Size([400, 7]), Num frames: 400
+  Occurs at frame 79/400
+
+High acceleration detected in env 13:
+  Max: 538.30 rad/s², Mean: 0.91 rad/s²
+  Shape: torch.Size([400, 53]), Num frames: 400
+  Occurs at frame 79/400
+
+High acceleration detected in env 0:
+  Max: 538.30 rad/s², Mean: 2.11 rad/s²
+  Shape: torch.Size([400, 7]), Num frames: 400
+  Occurs at frame 79/400
+Evaluated: 96/320 | Success rate: 1.000:  30%|▎| 96/320 [02:29<05:47,  1[pickplace_eval_metrics] episodi completati: 96 (149s trascorsi)
+Evaluated: 112/320 | Success rate: 1.000:  35%|▎| 112/320 [02:54<05:22, [pickplace_eval_metrics] episodi completati: 112 (174s trascorsi)
+Evaluated: 128/320 | Success rate: 1.000:  40%|▍| 128/320 [03:19<04:58, [pickplace_eval_metrics] episodi completati: 128 (199s trascorsi)
+Evaluated: 144/320 | Success rate: 1.000:  45%|▍| 144/320 [03:43<04:33, [pickplace_eval_metrics] episodi completati: 144 (224s trascorsi)
+Evaluated: 160/320 | Success rate: 1.000:  50%|▌| 160/320 [04:08<04:07, [pickplace_eval_metrics] episodi completati: 160 (249s trascorsi)
+Evaluated: 160/320 | Success rate: 1.000:  50%|▌| 160/320 [04:33<04:07, 
+High acceleration detected in env 15:
+  Max: 563.30 rad/s², Mean: 0.90 rad/s²
+  Shape: torch.Size([400, 53]), Num frames: 400
+  Occurs at frame 79/400
+
+High acceleration detected in env 0:
+  Max: 563.30 rad/s², Mean: 1.75 rad/s²
+  Shape: torch.Size([400, 7]), Num frames: 400
+  Occurs at frame 79/400
+
+High acceleration detected in env 15:
+  Max: 563.30 rad/s², Mean: 0.90 rad/s²
+  Shape: torch.Size([400, 53]), Num frames: 400
+  Occurs at frame 79/400
+
+High acceleration detected in env 0:
+  Max: 563.30 rad/s², Mean: 1.75 rad/s²
+  Shape: torch.Size([400, 7]), Num frames: 400
+  Occurs at frame 79/400
+Evaluated: 176/320 | Success rate: 1.000:  55%|▌| 176/320 [04:33<03:42, [pickplace_eval_metrics] episodi completati: 176 (273s trascorsi)
+Evaluated: 192/320 | Success rate: 1.000:  60%|▌| 192/320 [04:59<03:21, [pickplace_eval_metrics] episodi completati: 192 (299s trascorsi)
+Evaluated: 208/320 | Success rate: 1.000:  65%|▋| 208/320 [05:23<02:54, [pickplace_eval_metrics] episodi completati: 208 (324s trascorsi)
+Evaluated: 208/320 | Success rate: 1.000:  65%|▋| 208/320 [05:48<02:54, 
+High acceleration detected in env 12:
+  Max: 516.16 rad/s², Mean: 0.90 rad/s²
+  Shape: torch.Size([400, 53]), Num frames: 400
+  Occurs at frame 79/400
+
+High acceleration detected in env 0:
+  Max: 516.16 rad/s², Mean: 1.85 rad/s²
+  Shape: torch.Size([400, 7]), Num frames: 400
+  Occurs at frame 79/400
+
+High acceleration detected in env 12:
+  Max: 516.16 rad/s², Mean: 0.90 rad/s²
+  Shape: torch.Size([400, 53]), Num frames: 400
+  Occurs at frame 79/400
+
+High acceleration detected in env 0:
+  Max: 516.16 rad/s², Mean: 1.85 rad/s²
+  Shape: torch.Size([400, 7]), Num frames: 400
+  Occurs at frame 79/400
+Evaluated: 224/320 | Success rate: 1.000:  70%|▋| 224/320 [05:48<02:29, [pickplace_eval_metrics] episodi completati: 224 (349s trascorsi)
+Evaluated: 240/320 | Success rate: 1.000:  75%|▊| 240/320 [06:13<02:04, [pickplace_eval_metrics] episodi completati: 240 (374s trascorsi)
+Evaluated: 256/320 | Success rate: 1.000:  80%|▊| 256/320 [06:38<01:39, [pickplace_eval_metrics] episodi completati: 256 (398s trascorsi)
+Evaluated: 272/320 | Success rate: 1.000:  85%|▊| 272/320 [07:02<01:13, [pickplace_eval_metrics] episodi completati: 272 (422s trascorsi)
+Evaluated: 288/320 | Success rate: 1.000:  90%|▉| 288/320 [07:26<00:48, [pickplace_eval_metrics] episodi completati: 288 (447s trascorsi)
+Evaluated: 304/320 | Success rate: 1.000:  95%|▉| 304/320 [07:50<00:24, [pickplace_eval_metrics] episodi completati: 304 (471s trascorsi)
+Evaluation complete: 320 environments evaluated: 100%|█| 320/320 [08:15<
+Number of environments evaluated: 320
+Success Rate: 1.00
+All episodes metrics:
+  Full Body: max_acc_rate: 372.05 | max_joint_acc: 253.35 | max_joint_vel: 4.37 | mean_acc_rate: 0.87 | mean_joint_acc: 0.85 | mean_joint_vel: 0.12
+  Arm: max_acc_rate: 148.17 | max_joint_acc: 130.90 | max_joint_vel: 2.31 | mean_acc_rate: 2.08 | mean_joint_acc: 1.49 | mean_joint_vel: 0.19
+  Hand: max_acc_rate: 194.45 | max_joint_acc: 182.21 | max_joint_vel: 3.89 | mean_acc_rate: 1.67 | mean_joint_acc: 2.05 | mean_joint_vel: 0.30
+  Default: max_acc_rate: 370.93 | max_joint_acc: 247.85 | max_joint_vel: 4.37 | mean_acc_rate: 0.55 | mean_joint_acc: 0.56 | mean_joint_vel: 0.08
+Successful episodes metrics:
+  Full Body: max_acc_rate: 372.05 | max_joint_acc: 253.35 | max_joint_vel: 4.37 | mean_acc_rate: 0.87 | mean_joint_acc: 0.85 | mean_joint_vel: 0.12
+  Arm: max_acc_rate: 148.17 | max_joint_acc: 130.90 | max_joint_vel: 2.31 | mean_acc_rate: 2.08 | mean_joint_acc: 1.49 | mean_joint_vel: 0.19
+  Hand: max_acc_rate: 194.45 | max_joint_acc: 182.21 | max_joint_vel: 3.89 | mean_acc_rate: 1.67 | mean_joint_acc: 2.05 | mean_joint_vel: 0.30
+  Default: max_acc_rate: 370.93 | max_joint_acc: 247.85 | max_joint_vel: 4.37 | mean_acc_rate: 0.55 | mean_joint_acc: 0.56 | mean_joint_vel: 0.08
+
+======================================================================
+PICKPLACE TEACHER EVAL — riepilogo
+======================================================================
+Episodi valutati: 304
+
+Success rate per fase:
+  near            100.0%
+  touch           100.0%
+  thumb_grasp     100.0%
+  lift            100.0%
+  release         100.0%
+  success          99.7%
+  lift_sustained_2s    0.0%
+
+Drop SUL TAVOLO dopo il lift (fuori dal cesto):   0.3%
+Termination breakdown: {'time_out': 1.0}
+Cycle time (successi, n=303): 1.81s ± 0.04s
+
+Motion quality (per gruppo di giunti):
+  [arm] jerk_rms=960.83 rad/s^3  accel_rms=13.12 rad/s^2  limit_violation_rate=0.000%
+  [hand] jerk_rms=810.07 rad/s^3  accel_rms=14.38 rad/s^2  limit_violation_rate=0.247%
+
+Action rate RMS: 0.6009  Action accel RMS: 0.7768
+======================================================================
+
+[pickplace_eval_metrics] salvato: /home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/teacher_eval/logs/eval_v30/coldstart_seed4/pickplace_metrics_seed4.json

@@ -1,0 +1,412 @@
+[INFO]: Completed setting up the environment...
+[INFO] env.device = cuda:0
+[INFO] env.max_episode_length = 400
+[INFO] checkpoint = /workspace/WBC-AGILE/logs/rsl_rl/g1_student_dagger_bc_v1/2026-09-11_12-20-01/model_3600.pt
+[INFO] checkpoint keys = 21
+[INFO] checkpoint has vision.aug.* = True
+[INFO] strict=True checkpoint load: OK
+[INFO] policy.history_len = 2
+[INFO] vision.aug registered = True
+[INFO] env.action_space.shape = (1, 9)
+[INFO] static environment/policy contract: OK
+[INFO] arm ids = [11, 15, 19, 21, 27, 23, 25]
+
+------------------------------------------------------------------------------
+seed=1  mode=real
+------------------------------------------------------------------------------
+Setting seed: 1
+[INFO] RGB observation: shape=(1, 240, 424, 3) dtype=torch.uint8 device=cuda:0
+[  real] seed=1 step=100 active_envs=1/1
+[  real] seed=1 step=200 active_envs=1/1
+[  real] seed=1 step=300 active_envs=1/1
+[  real] seed=1 step=400 active_envs=1/1
+[  real] seed=1 step=500 active_envs=1/1
+[  real] seed=1 step=600 active_envs=1/1
+[  real] seed=1 step=700 active_envs=1/1
+[  real] seed=1 step=800 active_envs=1/1
+[  real] seed=1 step=900 active_envs=1/1
+[  real] seed=1 step=1000 active_envs=1/1
+[  real] seed=1 step=1100 active_envs=1/1
+[  real] seed=1 step=1200 active_envs=1/1
+[  real] seed=1 step=1300 active_envs=1/1
+[  real] seed=1 step=1400 active_envs=1/1
+[  real] seed=1 step=1500 active_envs=1/1
+[  real] seed=1 step=1600 active_envs=1/1
+[  real] seed=1 step=1700 active_envs=1/1
+[  real] seed=1 step=1800 active_envs=1/1
+[  real] seed=1 step=1900 active_envs=1/1
+[  real] seed=1 step=2000 active_envs=1/1
+[  real] seed=1 step=2100 active_envs=1/1
+[  real] seed=1 step=2200 active_envs=1/1
+[  real] seed=1 step=2300 active_envs=1/1
+[  real] seed=1 step=2400 active_envs=1/1
+[  real] seed=1 step=2500 active_envs=1/1
+[  real] seed=1 step=2600 active_envs=1/1
+[  real] seed=1 step=2700 active_envs=1/1
+[  real] seed=1 step=2800 active_envs=1/1
+[  real] seed=1 step=2900 active_envs=1/1
+[  real] seed=1 step=3000 active_envs=1/1
+[  real] seed=1 step=3100 active_envs=1/1
+[  real] seed=1 step=3200 active_envs=1/1
+[  real] seed=1 step=3300 active_envs=1/1
+[  real] seed=1 step=3400 active_envs=1/1
+[  real] seed=1 step=3500 active_envs=1/1
+[  real] seed=1 step=3600 active_envs=1/1
+[  real] seed=1 step=3700 active_envs=1/1
+[  real] seed=1 step=3800 active_envs=1/1
+[  real] seed=1 step=3900 active_envs=1/1
+[  real] seed=1 step=4000 active_envs=1/1
+[  real] seed=1 step=4100 active_envs=1/1
+[  real] seed=1 step=4200 active_envs=1/1
+[  real] seed=1 step=4300 active_envs=1/1
+[  real] seed=1 step=4400 active_envs=1/1
+[  real] seed=1 step=4500 active_envs=1/1
+[  real] seed=1 step=4600 active_envs=1/1
+[  real] seed=1 step=4700 active_envs=1/1
+[  real] seed=1 step=4800 active_envs=1/1
+[  real] seed=1 step=4900 active_envs=1/1
+[  real] seed=1 step=5000 active_envs=1/1
+[  real] seed=1 step=5100 active_envs=1/1
+[  real] seed=1 step=5200 active_envs=1/1
+[  real] seed=1 step=5300 active_envs=1/1
+[  real] seed=1 step=5400 active_envs=1/1
+[  real] seed=1 step=5500 active_envs=1/1
+[  real] seed=1 step=5600 active_envs=1/1
+[  real] seed=1 step=5700 active_envs=1/1
+[  real] seed=1 step=5800 active_envs=1/1
+[  real] seed=1 step=5900 active_envs=1/1
+[  real] seed=1 step=6000 active_envs=1/1
+[  real] seed=1 step=6100 active_envs=1/1
+[  real] seed=1 step=6200 active_envs=1/1
+[  real] seed=1 step=6300 active_envs=1/1
+[  real] seed=1 step=6400 active_envs=1/1
+[  real] seed=1 step=6500 active_envs=1/1
+[  real] seed=1 step=6600 active_envs=1/1
+[  real] seed=1 step=6700 active_envs=1/1
+[  real] seed=1 step=6800 active_envs=1/1
+[  real] seed=1 step=6900 active_envs=1/1
+[  real] seed=1 step=7000 active_envs=1/1
+[  real] seed=1 step=7100 active_envs=1/1
+[  real] seed=1 step=7200 active_envs=1/1
+[  real] seed=1 step=7300 active_envs=1/1
+[  real] seed=1 step=7400 active_envs=1/1
+[  real] seed=1 step=7500 active_envs=1/1
+[  real] seed=1 step=7600 active_envs=1/1
+[  real] seed=1 step=7700 active_envs=1/1
+[  real] seed=1 step=7800 active_envs=1/1
+[  real] seed=1 step=7900 active_envs=1/1
+[  real] seed=1 step=8000 active_envs=1/1
+[  real] seed=1 step=8100 active_envs=1/1
+[  real] seed=1 step=8200 active_envs=1/1
+[  real] seed=1 step=8300 active_envs=1/1
+[  real] seed=1 step=8400 active_envs=1/1
+[  real] seed=1 step=8500 active_envs=1/1
+[  real] seed=1 step=8600 active_envs=1/1
+[  real] seed=1 step=8700 active_envs=1/1
+[  real] seed=1 step=8800 active_envs=1/1
+[  real] seed=1 step=8900 active_envs=1/1
+[  real] seed=1 step=9000 active_envs=1/1
+[  real] seed=1 step=9100 active_envs=1/1
+[  real] seed=1 step=9200 active_envs=1/1
+[  real] seed=1 step=9300 active_envs=1/1
+[  real] seed=1 step=9400 active_envs=1/1
+[  real] seed=1 step=9500 active_envs=1/1
+[  real] seed=1 step=9600 active_envs=1/1
+[  real] seed=1 step=9700 active_envs=1/1
+[  real] seed=1 step=9800 active_envs=1/1
+[  real] seed=1 step=9900 active_envs=1/1
+[  real] seed=1 step=10000 active_envs=1/1
+[  real] seed=1 step=10100 active_envs=1/1
+[  real] seed=1 step=10200 active_envs=1/1
+[  real] seed=1 step=10300 active_envs=1/1
+[  real] seed=1 step=10400 active_envs=1/1
+[  real] seed=1 step=10500 active_envs=1/1
+[  real] seed=1 step=10600 active_envs=1/1
+[  real] seed=1 step=10700 active_envs=1/1
+[  real] seed=1 step=10800 active_envs=1/1
+[  real] seed=1 step=10900 active_envs=1/1
+[  real] seed=1 step=11000 active_envs=1/1
+[  real] seed=1 step=11100 active_envs=1/1
+[  real] seed=1 step=11200 active_envs=1/1
+[  real] seed=1 step=11300 active_envs=1/1
+[  real] seed=1 step=11400 active_envs=1/1
+[  real] seed=1 step=11500 active_envs=1/1
+[  real] seed=1 step=11600 active_envs=1/1
+[  real] seed=1 step=11700 active_envs=1/1
+[  real] seed=1 step=11800 active_envs=1/1
+[  real] seed=1 step=11900 active_envs=1/1
+[  real] seed=1 step=12000 active_envs=1/1
+[  real] seed=1 SR=0.900 lift=0.933 place=0.900
+          episodes=30 steps=12000
+[INFO] report written: /workspace/eval_vision_counterfactual_seed1.json
+
+------------------------------------------------------------------------------
+seed=1  mode=black
+------------------------------------------------------------------------------
+Setting seed: 1
+[INFO] RGB observation: shape=(1, 240, 424, 3) dtype=torch.uint8 device=cuda:0
+[ black] seed=1 step=100 active_envs=1/1
+[ black] seed=1 step=200 active_envs=1/1
+[ black] seed=1 step=300 active_envs=1/1
+[ black] seed=1 step=400 active_envs=1/1
+[ black] seed=1 step=500 active_envs=1/1
+[ black] seed=1 step=600 active_envs=1/1
+[ black] seed=1 step=700 active_envs=1/1
+[ black] seed=1 step=800 active_envs=1/1
+[ black] seed=1 step=900 active_envs=1/1
+[ black] seed=1 step=1000 active_envs=1/1
+[ black] seed=1 step=1100 active_envs=1/1
+[ black] seed=1 step=1200 active_envs=1/1
+[ black] seed=1 step=1300 active_envs=1/1
+[ black] seed=1 step=1400 active_envs=1/1
+[ black] seed=1 step=1500 active_envs=1/1
+[ black] seed=1 step=1600 active_envs=1/1
+[ black] seed=1 step=1700 active_envs=1/1
+[ black] seed=1 step=1800 active_envs=1/1
+[ black] seed=1 step=1900 active_envs=1/1
+[ black] seed=1 step=2000 active_envs=1/1
+[ black] seed=1 step=2100 active_envs=1/1
+[ black] seed=1 step=2200 active_envs=1/1
+[ black] seed=1 step=2300 active_envs=1/1
+[ black] seed=1 step=2400 active_envs=1/1
+[ black] seed=1 step=2500 active_envs=1/1
+[ black] seed=1 step=2600 active_envs=1/1
+[ black] seed=1 step=2700 active_envs=1/1
+[ black] seed=1 step=2800 active_envs=1/1
+[ black] seed=1 step=2900 active_envs=1/1
+[ black] seed=1 step=3000 active_envs=1/1
+[ black] seed=1 step=3100 active_envs=1/1
+[ black] seed=1 step=3200 active_envs=1/1
+[ black] seed=1 step=3300 active_envs=1/1
+[ black] seed=1 step=3400 active_envs=1/1
+[ black] seed=1 step=3500 active_envs=1/1
+[ black] seed=1 step=3600 active_envs=1/1
+[ black] seed=1 step=3700 active_envs=1/1
+[ black] seed=1 step=3800 active_envs=1/1
+[ black] seed=1 step=3900 active_envs=1/1
+[ black] seed=1 step=4000 active_envs=1/1
+[ black] seed=1 step=4100 active_envs=1/1
+[ black] seed=1 step=4200 active_envs=1/1
+[ black] seed=1 step=4300 active_envs=1/1
+[ black] seed=1 step=4400 active_envs=1/1
+[ black] seed=1 step=4500 active_envs=1/1
+[ black] seed=1 step=4600 active_envs=1/1
+[ black] seed=1 step=4700 active_envs=1/1
+[ black] seed=1 step=4800 active_envs=1/1
+[ black] seed=1 step=4900 active_envs=1/1
+[ black] seed=1 step=5000 active_envs=1/1
+[ black] seed=1 step=5100 active_envs=1/1
+[ black] seed=1 step=5200 active_envs=1/1
+[ black] seed=1 step=5300 active_envs=1/1
+[ black] seed=1 step=5400 active_envs=1/1
+[ black] seed=1 step=5500 active_envs=1/1
+[ black] seed=1 step=5600 active_envs=1/1
+[ black] seed=1 step=5700 active_envs=1/1
+[ black] seed=1 step=5800 active_envs=1/1
+[ black] seed=1 step=5900 active_envs=1/1
+[ black] seed=1 step=6000 active_envs=1/1
+[ black] seed=1 step=6100 active_envs=1/1
+[ black] seed=1 step=6200 active_envs=1/1
+[ black] seed=1 step=6300 active_envs=1/1
+[ black] seed=1 step=6400 active_envs=1/1
+[ black] seed=1 step=6500 active_envs=1/1
+[ black] seed=1 step=6600 active_envs=1/1
+[ black] seed=1 step=6700 active_envs=1/1
+[ black] seed=1 step=6800 active_envs=1/1
+[ black] seed=1 step=6900 active_envs=1/1
+[ black] seed=1 step=7000 active_envs=1/1
+[ black] seed=1 step=7100 active_envs=1/1
+[ black] seed=1 step=7200 active_envs=1/1
+[ black] seed=1 step=7300 active_envs=1/1
+[ black] seed=1 step=7400 active_envs=1/1
+[ black] seed=1 step=7500 active_envs=1/1
+[ black] seed=1 step=7600 active_envs=1/1
+[ black] seed=1 step=7700 active_envs=1/1
+[ black] seed=1 step=7800 active_envs=1/1
+[ black] seed=1 step=7900 active_envs=1/1
+[ black] seed=1 step=8000 active_envs=1/1
+[ black] seed=1 step=8100 active_envs=1/1
+[ black] seed=1 step=8200 active_envs=1/1
+[ black] seed=1 step=8300 active_envs=1/1
+[ black] seed=1 step=8400 active_envs=1/1
+[ black] seed=1 step=8500 active_envs=1/1
+[ black] seed=1 step=8600 active_envs=1/1
+[ black] seed=1 step=8700 active_envs=1/1
+[ black] seed=1 step=8800 active_envs=1/1
+[ black] seed=1 step=8900 active_envs=1/1
+[ black] seed=1 step=9000 active_envs=1/1
+[ black] seed=1 step=9100 active_envs=1/1
+[ black] seed=1 step=9200 active_envs=1/1
+[ black] seed=1 step=9300 active_envs=1/1
+[ black] seed=1 step=9400 active_envs=1/1
+[ black] seed=1 step=9500 active_envs=1/1
+[ black] seed=1 step=9600 active_envs=1/1
+[ black] seed=1 step=9700 active_envs=1/1
+[ black] seed=1 step=9800 active_envs=1/1
+[ black] seed=1 step=9900 active_envs=1/1
+[ black] seed=1 step=10000 active_envs=1/1
+[ black] seed=1 step=10100 active_envs=1/1
+[ black] seed=1 step=10200 active_envs=1/1
+[ black] seed=1 step=10300 active_envs=1/1
+[ black] seed=1 step=10400 active_envs=1/1
+[ black] seed=1 step=10500 active_envs=1/1
+[ black] seed=1 step=10600 active_envs=1/1
+[ black] seed=1 step=10700 active_envs=1/1
+[ black] seed=1 step=10800 active_envs=1/1
+[ black] seed=1 step=10900 active_envs=1/1
+[ black] seed=1 step=11000 active_envs=1/1
+[ black] seed=1 step=11100 active_envs=1/1
+[ black] seed=1 step=11200 active_envs=1/1
+[ black] seed=1 step=11300 active_envs=1/1
+[ black] seed=1 step=11400 active_envs=1/1
+[ black] seed=1 step=11500 active_envs=1/1
+[ black] seed=1 step=11600 active_envs=1/1
+[ black] seed=1 step=11700 active_envs=1/1
+[ black] seed=1 step=11800 active_envs=1/1
+[ black] seed=1 step=11900 active_envs=1/1
+[ black] seed=1 step=12000 active_envs=1/1
+[ black] seed=1 SR=0.667 lift=0.767 place=0.667
+          episodes=30 steps=12000
+[INFO] report written: /workspace/eval_vision_counterfactual_seed1.json
+
+------------------------------------------------------------------------------
+seed=1  mode=frozen
+------------------------------------------------------------------------------
+Setting seed: 1
+[INFO] RGB observation: shape=(1, 240, 424, 3) dtype=torch.uint8 device=cuda:0
+[frozen] seed=1 step=100 active_envs=1/1
+[frozen] seed=1 step=200 active_envs=1/1
+[frozen] seed=1 step=300 active_envs=1/1
+[frozen] seed=1 step=400 active_envs=1/1
+[frozen] seed=1 step=500 active_envs=1/1
+[frozen] seed=1 step=600 active_envs=1/1
+[frozen] seed=1 step=700 active_envs=1/1
+[frozen] seed=1 step=800 active_envs=1/1
+[frozen] seed=1 step=900 active_envs=1/1
+[frozen] seed=1 step=1000 active_envs=1/1
+[frozen] seed=1 step=1100 active_envs=1/1
+[frozen] seed=1 step=1200 active_envs=1/1
+[frozen] seed=1 step=1300 active_envs=1/1
+[frozen] seed=1 step=1400 active_envs=1/1
+[frozen] seed=1 step=1500 active_envs=1/1
+[frozen] seed=1 step=1600 active_envs=1/1
+[frozen] seed=1 step=1700 active_envs=1/1
+[frozen] seed=1 step=1800 active_envs=1/1
+[frozen] seed=1 step=1900 active_envs=1/1
+[frozen] seed=1 step=2000 active_envs=1/1
+[frozen] seed=1 step=2100 active_envs=1/1
+[frozen] seed=1 step=2200 active_envs=1/1
+[frozen] seed=1 step=2300 active_envs=1/1
+[frozen] seed=1 step=2400 active_envs=1/1
+[frozen] seed=1 step=2500 active_envs=1/1
+[frozen] seed=1 step=2600 active_envs=1/1
+[frozen] seed=1 step=2700 active_envs=1/1
+[frozen] seed=1 step=2800 active_envs=1/1
+[frozen] seed=1 step=2900 active_envs=1/1
+[frozen] seed=1 step=3000 active_envs=1/1
+[frozen] seed=1 step=3100 active_envs=1/1
+[frozen] seed=1 step=3200 active_envs=1/1
+[frozen] seed=1 step=3300 active_envs=1/1
+[frozen] seed=1 step=3400 active_envs=1/1
+[frozen] seed=1 step=3500 active_envs=1/1
+[frozen] seed=1 step=3600 active_envs=1/1
+[frozen] seed=1 step=3700 active_envs=1/1
+[frozen] seed=1 step=3800 active_envs=1/1
+[frozen] seed=1 step=3900 active_envs=1/1
+[frozen] seed=1 step=4000 active_envs=1/1
+[frozen] seed=1 step=4100 active_envs=1/1
+[frozen] seed=1 step=4200 active_envs=1/1
+[frozen] seed=1 step=4300 active_envs=1/1
+[frozen] seed=1 step=4400 active_envs=1/1
+[frozen] seed=1 step=4500 active_envs=1/1
+[frozen] seed=1 step=4600 active_envs=1/1
+[frozen] seed=1 step=4700 active_envs=1/1
+[frozen] seed=1 step=4800 active_envs=1/1
+[frozen] seed=1 step=4900 active_envs=1/1
+[frozen] seed=1 step=5000 active_envs=1/1
+[frozen] seed=1 step=5100 active_envs=1/1
+[frozen] seed=1 step=5200 active_envs=1/1
+[frozen] seed=1 step=5300 active_envs=1/1
+[frozen] seed=1 step=5400 active_envs=1/1
+[frozen] seed=1 step=5500 active_envs=1/1
+[frozen] seed=1 step=5600 active_envs=1/1
+[frozen] seed=1 step=5700 active_envs=1/1
+[frozen] seed=1 step=5800 active_envs=1/1
+[frozen] seed=1 step=5900 active_envs=1/1
+[frozen] seed=1 step=6000 active_envs=1/1
+[frozen] seed=1 step=6100 active_envs=1/1
+[frozen] seed=1 step=6200 active_envs=1/1
+[frozen] seed=1 step=6300 active_envs=1/1
+[frozen] seed=1 step=6400 active_envs=1/1
+[frozen] seed=1 step=6500 active_envs=1/1
+[frozen] seed=1 step=6600 active_envs=1/1
+[frozen] seed=1 step=6700 active_envs=1/1
+[frozen] seed=1 step=6800 active_envs=1/1
+[frozen] seed=1 step=6900 active_envs=1/1
+[frozen] seed=1 step=7000 active_envs=1/1
+[frozen] seed=1 step=7100 active_envs=1/1
+[frozen] seed=1 step=7200 active_envs=1/1
+[frozen] seed=1 step=7300 active_envs=1/1
+[frozen] seed=1 step=7400 active_envs=1/1
+[frozen] seed=1 step=7500 active_envs=1/1
+[frozen] seed=1 step=7600 active_envs=1/1
+[frozen] seed=1 step=7700 active_envs=1/1
+[frozen] seed=1 step=7800 active_envs=1/1
+[frozen] seed=1 step=7900 active_envs=1/1
+[frozen] seed=1 step=8000 active_envs=1/1
+[frozen] seed=1 step=8100 active_envs=1/1
+[frozen] seed=1 step=8200 active_envs=1/1
+[frozen] seed=1 step=8300 active_envs=1/1
+[frozen] seed=1 step=8400 active_envs=1/1
+[frozen] seed=1 step=8500 active_envs=1/1
+[frozen] seed=1 step=8600 active_envs=1/1
+[frozen] seed=1 step=8700 active_envs=1/1
+[frozen] seed=1 step=8800 active_envs=1/1
+[frozen] seed=1 step=8900 active_envs=1/1
+[frozen] seed=1 step=9000 active_envs=1/1
+[frozen] seed=1 step=9100 active_envs=1/1
+[frozen] seed=1 step=9200 active_envs=1/1
+[frozen] seed=1 step=9300 active_envs=1/1
+[frozen] seed=1 step=9400 active_envs=1/1
+[frozen] seed=1 step=9500 active_envs=1/1
+[frozen] seed=1 step=9600 active_envs=1/1
+[frozen] seed=1 step=9700 active_envs=1/1
+[frozen] seed=1 step=9800 active_envs=1/1
+[frozen] seed=1 step=9900 active_envs=1/1
+[frozen] seed=1 step=10000 active_envs=1/1
+[frozen] seed=1 step=10100 active_envs=1/1
+[frozen] seed=1 step=10200 active_envs=1/1
+[frozen] seed=1 step=10300 active_envs=1/1
+[frozen] seed=1 step=10400 active_envs=1/1
+[frozen] seed=1 step=10500 active_envs=1/1
+[frozen] seed=1 step=10600 active_envs=1/1
+[frozen] seed=1 step=10700 active_envs=1/1
+[frozen] seed=1 step=10800 active_envs=1/1
+[frozen] seed=1 step=10900 active_envs=1/1
+[frozen] seed=1 step=11000 active_envs=1/1
+[frozen] seed=1 step=11100 active_envs=1/1
+[frozen] seed=1 step=11200 active_envs=1/1
+[frozen] seed=1 step=11300 active_envs=1/1
+[frozen] seed=1 step=11400 active_envs=1/1
+[frozen] seed=1 step=11500 active_envs=1/1
+[frozen] seed=1 step=11600 active_envs=1/1
+[frozen] seed=1 step=11700 active_envs=1/1
+[frozen] seed=1 step=11800 active_envs=1/1
+[frozen] seed=1 step=11900 active_envs=1/1
+[frozen] seed=1 step=12000 active_envs=1/1
+[frozen] seed=1 SR=0.933 lift=0.933 place=0.933
+          episodes=30 steps=12000
+[INFO] report written: /workspace/eval_vision_counterfactual_seed1.json
+[INFO] closing env for seed=1
+
+==============================================================================
+=== COUNTERFACTUAL SUMMARY ===
+==============================================================================
+   real: pooled SR=0.900 [0.744, 0.965] mean(seed)=0.900 std(seed)=0.000
+  black: pooled SR=0.667 [0.488, 0.808] mean(seed)=0.667 std(seed)=0.000
+ frozen: pooled SR=0.933 [0.787, 0.982] mean(seed)=0.933 std(seed)=0.000
+
+SR(real) - SR(frozen) pooled = -0.033
+[THESIS] Primary visual counterfactual quantity: SR(real) - SR(frozen).
+SR(real) - SR(black) pooled = +0.233
+[INFO] report written: /workspace/eval_vision_counterfactual_seed1.json

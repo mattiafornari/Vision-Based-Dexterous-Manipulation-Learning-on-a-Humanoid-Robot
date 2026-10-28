@@ -1,0 +1,1637 @@
+% =============================================================================
+% CHAPTER: EXPERIMENTS AND RESULTS -- CONDENSED DRAFT
+% Generated as a synthesis pass over resoconto_teacher_ppo_rsi_v30.pdf.
+% Target: ~50-55% of original length, implementation-critical details kept,
+% self-justifying narrative and duplicated framing removed.
+% Conventions respected: no \textbf in body text (tables only, per project
+% convention), figures/tables kept where they carry unique information.
+% =============================================================================
+
+In this chapter, the experimental setup and results obtained to evaluate the proposed methods are presented.
+
+\section{Experimental Setup}
+\label{sec:exp_setup}
+This section documents the task, computational infrastructure, and evaluation protocol used throughout the thesis. The setup spans a local workstation, a cloud GPU instance and a University GPU instance, and the physical Unitree G1 EDU U6 platform with Inspire RH56DFTP dexterous hands. This thesis targets a single embodiment (G1 EDU U6, left arm + Inspire RH56DFTP hand, see Appendix~\cite{app:g1_edu_u6}) and a single manipulation task, comparing mainly two teacher-student distillation strategies -- Dagger-BC~\cite{ross2011dagger} and ACT~\cite{zhao2023act} -- under a fixed embodiment and teacher, rather than generalizing across embodiments. Three further strategies -- kinesthetic-demonstration imitation learning, a VLM-guided finite-state machine, and a MimicGen/SkillGen~\cite{mandlekar2023mimicgen,garrett2024skillgen} demonstration-augmentation attempt -- together with two teleoperation-based data-collection pipelines (MediaPipe~\cite{lugaresi2019mediapipe} retargeting, Meta Quest~3 VR) were also explored; none reached the same evaluation depth as the two main tracks and they are reported as exploratory groundwork (Section~\ref{sec:method-design}), not as additional, fully compared strategies.
+
+\subsection{Task}
+\label{subsec:task_def}
+The task is unimanual (left-arm) pick-and-place: the robot picks an object from a desk and places it into a container, independently of where within the container it lands, under a randomized initial object pose. Two initialization regimes are used: RSI %(Reference State Initialization, curriculum-style reset near task-relevant states) during training
+, and cold-start (RSI disabled) for evaluation. % (domain randomization)
+
+\subsection{Hardware and Development Infrastructure}
+\label{subsec:hw}
+
+Table~\ref{tab:compute_resources} summarizes the three machines used. The local workstation (Dell Precision Tower 5860, Ubuntu 22.04, Intel Xeon W, 128\,GB RAM, RTX A4000 16\,GB) hosted development, prototyping, debugging and teacher training. Full-scale teacher PPO and on-policy Dagger-BC distillation were offloaded to an NVIDIA Brev.dev cloud instance (L40S 48\,GB, AWS \texttt{g6e.4xlarge}), managed via a web-based interface with TensorBoard logging and monitoring. Offline ACT training ran on a university server node (A100 80\,GB PCIe, Portainer-orchestrated Docker container, \texttt{huggingface/lerobot-gpu} image, 64\,GiB RAM) accessed via web CLI.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Compute resources used for training and prototyping.}
+  \label{tab:compute_resources}
+  \begin{tabular}{@{}llp{3.6cm}@{}}
+    \toprule
+    \textbf{Machine} & \textbf{GPU} & \textbf{Role} \\
+    \midrule
+    Local workstation & RTX A4000 (16\,GB) & Teacher PPO training, prototyping, debugging \\
+    Cloud instance & L40S (48\,GB), Brev.dev & Student Dagger-BC (on-policy distillation) \\
+    University server & A100 (80\,GB) & Student ACT (offline imitation learning) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The physical platform is a Unitree G1 EDU U6 (43-DoF) with two Inspire RH56DFTP dexterous hands (Appendix~\ref{app:g1_edu_u6}); onboard computer: Ubuntu 20.04, DDS middleware; perception: head-mounted Intel RealSense D435i RGB-D; deployment target: Jetson Orin NX 16\,GB, TensorRT FP16, 50\,Hz control loop.
+
+\paragraph{Hardware faults.}
+\label{sec:results-hardware-faults}
+Two hand-level faults shaped the project's scope and are discussed in detail as limitations in Chapter~\ref{chap:discussion}; they are summarized here only insofar as they explain design decisions in this chapter. First, the right Inspire hand's control board failed with a factory defect early in the project (diagnosed by process of elimination -- cabling, power, diagnostic interface all ruled out), reducing the task to the unimanual left-arm setting used throughout. Second, later in the project, the left hand -- until then the only operational one -- lost network connectivity at or below the interface level (not discoverable even by MAC address; no root cause identified) %at submission time)
+, which ended all further real-robot policy execution and deployment. Before that fault, real-hardware data had already been collected on the left arm-hand pair via the robot's scripted demo-teaching (kinesthetic) feature -- lower motion fluidity than human teleoperation, but genuine on-hardware data (Section~\ref{sec:results-kinesthetic-act}).
+
+\subsection{Simulation and Software Stack}
+\label{subsec:sw}
+
+NVIDIA Isaac Lab~\cite{mittal2025isaaclab} (v2.3.2 / Isaac Sim 5.1.0) is the GPU-accelerated simulation framework used throughout, built on PhysX real-time physics engine (state exposed directly as PyTorch tensors) with RTX-based rendering for simultaneous RGB/depth/segmentation generation and NVIDIA \texttt{Replicator} for procedural domain randomization. Robot and scene assets are described in OpenUSD; the G1 + Inspire RH56DFTP model is loaded as a pre-merged, unified 41-DoF USD asset from Isaac Lab's Nucleus server (provenance and the alternative URDF-import route discussed in Section~\ref{subsec:scene_setup}). Interactive objects were modeled in SolidWorks and converted to USD via Isaac Lab's \texttt{convert\_mesh.py}. MuJoCo~\cite{todorov2012mujoco} was used separately for brief sim-to-sim validation, following Unitree's own G1 workflow (Section~\ref{subsec:transfer-sim2sim}).The teacher-student pipeline builds on the WBC-AGILE framework~\cite{zhao2026agilecomprehensiveworkflowhumanoid}.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.47\linewidth}
+    \includegraphics[width=\linewidth]{figures/experiments/isaaclab_physx_usd_integration.png}
+    \caption{USD--PhysX integration: the scene graph is parsed into PhysX, which exposes GPU tensor state via View APIs~\cite{mittal2025isaaclab}.}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}[t]{0.47\linewidth}
+    \includegraphics[width=\linewidth]{figures/experiments/isaaclab.png}
+    \caption{Isaac Lab GUI.}
+  \end{subfigure}
+  \caption{Simulation framework: general USD--PhysX architecture (left) and this project's training session (right).}
+  \label{fig:method-isaaclab}
+\end{figure}
+
+Teacher policies are trained with \texttt{RSL-RL}~\cite{schwarke2025rslrl}, chosen for its GPU-resident, massively-parallel rollout collection with Isaac Lab's vectorized environments and because it is also the framework used by the reference WBC-AGILE pipeline. Demonstration data for the offline (ACT) track uses \texttt{LeRobotDataset v3.0}~\cite{cadene2026lerobot}, providing a unified video-chunked storage format and a reference ACT implementation; ACT/LeRobot training runs entirely inside the A100 container's \texttt{huggingface/lerobot-gpu} Docker image (Section~\ref{subsec:hw}), %isolating it from the Isaac Lab/Python~3.11 stack used on the A4000 and L40S machines without any local venv configuration.
+Robot communication uses \texttt{unitree\_sdk2\_python} (Python binding of Unitree's DDS-based SDK) over \texttt{cyclonedds}; the onboard computer additionally runs \texttt{ROS2 Foxy} for auxiliary sensor integration. The Inspire hand is driven via \texttt{inspire\_hand\_ws}~\cite{inspireWS}, a community DDS-based driver over the same Cyclone DDS middleware. \texttt{TensorBoard} is the primary local logger (SSH-tunnel friendly, integrates natively with RSL-RL and LeRobot). \texttt{Optuna} (TPE sampler, median pruning) is used for hyperparameter search on the ACT track only (backbone/chunk-size screening, KL-weight/anneal-fraction ablation, refinement), with each trial logged to Weights\,\&\,Biases; the on-policy Dagger-BC track followed the WBC-AGILE reference configuration without Optuna tuning, since continuous, interacting hyperparameters make grid search unsuitable for an unknown feasible region.Table~\ref{tab:sw_stack} summarizes the stack.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Summary of the software stack used in this thesis.}
+  \label{tab:sw_stack}
+  \small
+  \begin{tabularx}{\textwidth}{@{}l l X@{}}
+    \toprule
+    \textbf{Component} & \textbf{Tool / Framework} & \textbf{Role} \\
+    \midrule
+    Simulation         & NVIDIA Isaac Sim + Isaac Lab  & GPU-parallel sim, RL training, \\
+    Domain randomization (DR)       & NVIDIA Replicator             & Procedural lighting/texture/camera DR \\
+    Simulation (SysID) & \texttt{pycma} (custom PD+friction model) & Actuator gain identification (CMA-ES) \\
+    Sim-to-sim         & MuJoCo                        & Pre-deployment robustness check \\
+    RL framework       & RSL-RL (via Isaac Lab)        & Teacher PPO training \\
+    Pipeline reference & WBC-AGILE                     & Reference teacher/student scripts, adapted (DAgger-BC train script authored directly) \\
+    DL backend         & PyTorch 2.x                   & Policy training and inference \\
+    Dataset format      & LeRobotDataset v3.0 (HF LeRobot) & ACT demonstration data storage/loading \\
+    HPO                & Optuna (TPE + pruning)        & ACT hyperparameter/backbone sweeps \\
+    Experiment tracking & TensorBoard + Weights \& Biases & Loss curves, hyperparameters, checkpoints \\
+    Robot SDK           & unitree\_sdk2\_python          & Low-level joint cmd/state (DDS) \\
+    Middleware           & CycloneDDS                     & Real-time DDS communication \\
+    ROS2 stack           & ROS2 Foxy + unitree\_ros2      & Sensor integration, joint broadcasting \\
+    Perception           & pyrealsense2                   & RealSense D435i RGB-D streaming \\
+    Hand SDK           & inspire\_hand\_ws (NaCl)       & Modbus-TCP, hand joint cmd/state \\
+    Remote access        & SSH / Web / NoMachine / OpenVPN & CLI; GUI session; Web CLI \\
+    Languages & Python 3.10--3.12 & Full pipeline: learning, control, deployment \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{Robot asset.} The robot USD asset is loaded from Isaac Lab's Nucleus server as the pre-merged G1~EDU~U6 + Inspire RH56DFTP composite distributed with WBC-AGILE; converting the official Unitree URDF through Isaac Lab's own import tool was verified as an equivalent alternative but not adopted as primary, since the Nucleus asset already matches the reference pipeline's joint set. %One reproducibility caveat: the Nucleus asset is distributed as an \emph{instanceable} USD prim, so per-link collision meshes are invisible to a standard \texttt{Usd.Stage.Traverse()} call and must instead be traversed with \texttt{Usd.TraverseInstanceProxies()} -- a workflow caveat, not a fidelity issue.
+
+\subsection{Scene Setup}
+\label{subsec:scene_setup}
+The scene combines the robot, static/interactive CAD assets (object, container, desk), and a task-specific layout as OpenUSD prims, authored to approximate the real desk setup closely enough to train the task policy in simulation and support later sim-to-real transfer. Each STL mesh is recentered with \texttt{trimesh} before conversion -- to its center of mass for objects manipulated in-hand (needed for correct spawning and for reward shaping, since object-hand distances are computed in the object's local frame), or to its bounding-box base for objects resting flat on a surface. Collision approximation is chosen per asset role: \texttt{convexDecomposition} for the manipulated object (later refined to \texttt{sdf} at resolution 256 after \texttt{convexDecomposition} was found to under-resolve fine finger-object contact, causing interpenetration), \texttt{meshSimplification} for the container (preserves its open cavity, which a convex hull would seal) and the desk (static, not contact-critical). \texttt{--make-instanceable} is applied to the object and container, duplicated once per parallel environment; \texttt{--mass} is set only for the object, the only asset whose dynamics affect the task. Object/goal placement and their randomization ranges are defined entirely in the environment configuration class (\texttt{env\_cfg}, manager-based task pattern), not hand-authored in the USD scene, keeping the layout reproducible and randomization ranges co-located with the rest of the environment configuration. Figure~\ref{fig:scene-setup} shows the resulting scene as loaded in IsaacLab.
+
+% inserire figures
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.80\linewidth]{figures/experiments/scena_frontale.png}
+  \caption[IsaacLab scene setup.]{The authored IsaacLab scene: robot, object, container, and desk as OpenUSD prims, laid out to mirror the real desk configuration.}
+  \label{fig:scene-setup}
+\end{figure}
+
+\subsection{Evaluation Metrics}
+\label{subsec:metrics}
+% Beyond task success, policies are evaluated along accuracy, smoothness, and representation-health axes. This section formalizes the primary metrics used throughout this chapter -- those recurring across tracks and central to model selection -- as computed by the project's own evaluation collectors (\texttt{PickPlaceMetricsCollector}, \texttt{PhaseTracker}, \texttt{metrics.py}); secondary, track-specific diagnostics (e.g.\ grasp slip, torque-to-limit ratio, representational similarity metrics in Section~\ref{sec:results-xai}) are introduced inline where first used.
+
+% \begin{itemize}
+%   \item \texttt{Success rate} -- fraction of episodes completing pick-and-place; cold-start (RSI disabled, DR active) is the headline.
+%   \item \texttt{nRMSE}/\texttt{MAE} -- normalized regression error / mean absolute error between predicted and demonstrated actions; primary offline (ACT) model-selection criterion.
+%   \item \texttt{Action-rate RMS} and \texttt{jerk} -- smoothness / motion-quality proxies, used jointly with nRMSE to avoid selecting too jerky policies.
+%   \item \texttt{VAE active-units fraction} -- diagnostic for posterior collapse in ACT's CVAE latent.
+%   \item \texttt{Gradient-norm diagnostics} -- backbone vs.\ VAE-encoder gradient norm, used to detect optimizer bugs and collapse dynamics not visible from loss curves alone.
+%   \item \texttt{Sim-to-sim consistency} (Isaac~$\rightarrow$~MuJoCo) -- qualitative gate on the student-only pipeline (the teacher's privileged observations are unavailable at deployment).
+% \end{itemize}
+Beyond task success, policies are evaluated along accuracy, smoothness, and representation-health axes. The metrics below recur across tracks and drive model selection, as computed by the project's own evaluation collectors (\texttt{PickPlaceMetricsCollector}, \texttt{PhaseTracker},
+\texttt{metrics.py}); secondary, track-specific diagnostics (e.g.\ grasp slip, torque-to-limit ratio, representational similarity metrics in Section~\ref{sec:results-xai}) are introduced inline where first used.
+
+\begin{itemize}
+  \item \texttt{Success rate} -- fraction of episodes in which the success gate fires at least once, an OR along the episode rather than a per-step average:
+    \begin{equation}
+      \text{SR} = \frac{1}{|E|}\sum_{e \in E} \mathbb{1}\big[\exists\, t \le T_e : g_{\text{success}}(s_t^{(e)}) = 1\big],
+      \label{eq:metrics-sr}
+    \end{equation}
+    with the gate jointly checking goal-radius position, resting height, zero fingertip contact, and near-zero velocity:
+    \begin{equation}
+      g_{\text{success}} = \mathbb{1}\big[\|xy_{\text{obj}}-xy_{\text{goal}}\|<r\big]\cdot\mathbb{1}\big[|z_{\text{obj}}-z_{\text{in}}|<\delta_z\big]\cdot\mathbb{1}[\text{contacts}=0]\cdot\mathbb{1}\big[\|v_{\text{obj}}\|<\delta_v\big].
+      \label{eq:metrics-success-gate}
+    \end{equation}
+    Cold-start (RSI disabled, DR active) is the headline configuration, for comparability with VIRAL's no-RSI protocol (Section~\ref{sec:results-teacher-eval}).
+
+  \item \texttt{NRMSE}/\texttt{MAE} -- for predicted actions $\hat a$ against demonstrated actions $a$, per dimension $j$:
+    \begin{align}
+      \text{RMSE}_j &= \sqrt{\frac{1}{N}\sum_{i=1}^{N}(\hat a_{ij}-a_{ij})^2}, &
+      \text{NRMSE}_j &= \frac{\text{RMSE}_j}{\sigma(a_{\cdot j})}, \\
+      \text{MAE}_j &= \frac{1}{N}\sum_{i=1}^{N}|\hat a_{ij}-a_{ij}|.
+      \label{eq:metrics-nrmse}
+    \end{align}
+    Normalizing by the per-dimension target std $\sigma(a_{\cdot j})$ makes arm-joint radians and hand-synergy coordinates comparable; primary offline model-selection criterion for ACT (Section~\ref{sec:results-student-act-backbone}), reported as $\text{NRMSE}_{\text{mean}} = \frac{1}{9}\sum_j \text{NRMSE}_j$.
+
+  \item \texttt{Action-rate RMS} and \texttt{jerk} -- action-rate RMS is the predicted-action derivative between consecutive steps:
+    \begin{equation}
+      \text{action-rate}_{\text{RMS}} = \sqrt{\frac{1}{T}\sum_{t=2}^{T}\|a_t-a_{t-1}\|^2},
+      \label{eq:metrics-action-rate}
+    \end{equation}
+    while jerk is the discrete third derivative of the physical joint trajectory:
+    \begin{equation}
+      \text{jerk}_{\text{RMS}} = \sqrt{\frac{1}{T}\sum_t\left\|\frac{\ddot q_t-\ddot q_{t-1}}{\Delta t}\right\|^2}, \qquad \ddot q_t = \frac{\dot q_t-\dot q_{t-1}}{\Delta t}.
+      \label{eq:metrics-jerk}
+    \end{equation}
+    Complementary, not redundant: the first flags abrupt commands, the second what the actuators actually execute after PD tracking -- monitored jointly with NRMSE/success rate to avoid an accurate but mechanically unsafe policy.
+
+  \item \texttt{VAE active-units fraction} -- for CVAE encoder outputs $\mu, \log\sigma^2 \in \mathbb{R}^{N\times d}$, a latent dimension $k$ is active if its mean varies measurably across the batch:
+    \begin{equation}
+      \text{active\_units\_frac} = \frac{1}{d}\sum_{k=1}^{d}\mathbb{1}\big[\text{Var}_i(\mu_{ik})>\tau\big],
+      \label{eq:metrics-active-units}
+    \end{equation}
+    following Burda et al.~\cite{burda2015importance}: a constant $\mu_k$ carries no information to the decoder regardless of $\log\sigma^2_k$. Used throughout Section~\ref{sec:results-student-act-kl} to detect posterior collapse, which the aggregate scalar KL loss alone cannot distinguish from many weakly active dimensions.
+
+  \item \texttt{Gradient-norm diagnostics} -- for a trainable module with parameters $\theta$, the post-backward gradient norm and its ratio to the parameter norm:
+    \begin{equation}
+      \|\nabla\|_\theta = \sqrt{\textstyle\sum_{p\in\theta}\|\nabla_p\|^2}, \qquad \text{update\_ratio}_\theta = \frac{\eta\cdot\|\nabla\|_\theta}{\|\theta\|},
+      \label{eq:metrics-gradnorm}
+    \end{equation}
+    with $\eta$ the learning rate; a training-health check detecting vanishing/stalled modules, optimizer misconfiguration, and incipient instability before they surface in the loss curve (e.g.\ Section~\ref{sec:results-student-act-final}, encoder norm $\sim\!10^3\times$ smaller than the action head's).
+
+  \item \texttt{Sim-to-sim consistency} (Isaac~$\rightarrow$~MuJoCo) -- qualitative infrastructural gate: the quantities of Equations~\eqref{eq:metrics-action-rate}--\eqref{eq:metrics-jerk}, joint-limit margins, and action-saturation fraction, compared against an independent physics engine. No task-success claim is made; run once on the DAgger-BC checkpoint only (teacher observations are privileged and unavailable at deployment; not repeated for ACT, Section~\ref{subsec:transfer-sim2sim}).
+\end{itemize}
+
+\subsection{Scope and Simplifying Assumptions}
+\label{subsec:exp-simplifications}
+The choices below were shaped both by task-scoping decisions and by concrete constraints -- initially no real demonstration data, the hand hardware faults (Section~\ref{subsec:hw}), and the thesis's time budget -- so the scope of what is rigorously compared here, versus what remains a documented simplification for future work, is stated explicitly.
+
+\begin{itemize}
+  \item \emph{Simulation as the practical backbone.} No real demonstration data or collection infrastructure existed when the pipeline was designed. Two routes toward real data were later built -- scripted kinesthetic-teaching replay and a teleoperation pipeline -- but neither displaced the simulated, frozen teacher as the sole training source for both student tracks: kinesthetic replay trades motion fluidity for repeatability, and the teleoperation pipeline had not yet been used for sustained collection before the left hand's network fault.
+  \item \emph{Hand dexterity.} The teacher's two-coordinate synergy action space (postural-synergy, hardware-underactuation motivated; justified against a six-independently-driven-motor alternative in Section~\ref{sec:method-teacher-dexterity}) was fixed early in the project, before the reward shaping and RSI design were built on top of it.
+  \item \emph{Vision modality: RGB only.} Both student tracks use RGB observations only. This is a scope choice, not a sensor limitation -- the D435i reports metric depth, and the depth-fusion extension of Section~\ref{sec:method-student-depth} was designed against it -- but was not executed as a controlled ablation here, since a credible one requires real-hardware validation constrained by the same data-availability limits above. Left as future work (Chapter~\ref{chap:conclusions}).
+  \item \emph{Teacher exploration seed set.} RSI is seeded from up to six successful, single-environment DiffIK-scripted demonstrations in simulation (Section~\ref{sec:results-teacher-rsi-gen}), not a real dataset -- sufficient because RSI only enriches PPO's own reset-state distribution rather than supervising the policy directly, consistent with VIRAL's finding that RSI is what separates a near-zero from a near-complete success rate on this class of task~\cite{viral25}.
+  \item \emph{Two student tracks, not an equal-footing comparison.} Dagger-BC and ACT are the two strategies carried through, chosen to exercise two different imitation learning paradigms (online vs.\ offline) against the same frozen teacher and RGB backbone family -- Dagger-BC queries the teacher live during training, while ACT fits a separate, once-generated rollout dataset (Section~\ref{sec:results-student-act-data}), so the two share neither a comparison protocol nor a data pipeline. The asymmetric tuning budget reflects this: ACT received a full Optuna sweep at every stage, enabled by the A100 container's availability and faster iteration turnaround; Dagger-BC largely reused the WBC-AGILE reference configuration with only a lightweight fine-tuning sweep, run on the shared cloud GPU instance under a tighter time/cost budget.
+  \item \emph{Reward and DR reuse.} Several teacher reward terms and the student's visual DR ranges are adopted directly from VIRAL's tables~\cite{viral25} rather than independently re-derived, since VIRAL targets a similar underactuated-hand setting; terms not covered by VIRAL for this project's reward structure were designed and tuned from scratch. The per-group action-noise clamp and L2C2 actor/critic regularizer are adopted from WBC-AGILE~\cite{zhao2026agilecomprehensiveworkflowhumanoid}.
+  \item \emph{Domain randomization: deliberately moderate.} Physical DR during teacher training stays within realistic, SysID-informed bounds (Table~\ref{tab:dr-ranges}) rather than a broad exploratory range, for two reasons: training against physical regimes the identified hardware model does not occupy would trade PPO convergence speed for an unneeded robustness margin, and it keeps the same minimal-first principle later followed for the student's visual DR (starting from VIRAL's own ablation-justified minimal set rather than its full catalogue). Widening these ranges is left as future work.
+\end{itemize}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Domain randomization ranges applied during teacher training. Dynamics and observation randomization are inherited unchanged by both student policies; visual randomization is applied only at the student stage. ``Scale'' entries are multiplicative factors applied to each asset's nominal value (object mass; per-joint PD stiffness/damping, the latter centered near the SysID-identified gains of Section~\ref{sec:results-cmaes}).}
+  \label{tab:dr-ranges}
+  \resizebox{\textwidth}{!}{%
+    \begin{tabular}{@{}lll@{}}
+      \toprule
+      \textbf{Component} & \textbf{Parameter} & \textbf{Range} \\
+      \midrule
+      \multirow{4}{*}{Object dynamics}
+      & Mass (scale)         & $\times\,[0.7,\ 1.3]$ \\
+      & Static friction      & $[0.5,\ 1.1]$ \\
+      & Dynamic friction     & $[0.4,\ 0.9]$ \\
+      & Restitution          & $[0.0,\ 0.1]$ \\
+      \midrule
+      \multirow{2}{*}{Actuator gains (arm + hand)}
+      & Stiffness (scale) & $\times\,\mathrm{Log}\mathcal{U}(0.80,\ 1.20)$ \\
+      & Damping  (scale) & $\times\,\mathrm{Log}\mathcal{U}(0.80,\ 1.20)$ \\
+      \midrule
+      \multirow{3}{*}{Observation noise (policy group)}
+      % & Object position & $\pm 1$\,cm (uniform) \\
+      % & Object orientation & $\pm 0.03$\,rad (uniform) \\
+      % & Fingertip force & $\pm 0.15$\,N (uniform) \\
+      & Object position   & $\Delta x \sim \mathcal{U}(-1, 1)$\,cm \\
+      & Object orientation& $\Delta\theta \sim \mathcal{U}(-0.03, 0.03)$\,rad \\
+      & Fingertip force   & $\Delta F \sim \mathcal{U}(-0.15, 0.15)$\,N \\
+      \midrule
+      \multirow{3}{*}{Visual (student only)}
+      & Dome light intensity & $[800,\ 2000]$ \\
+      & Dome light yaw       & $[-\pi,\ \pi]$ \\
+      & Material roughness/metallic/specular & $[0.0,\ 0.8]$ \\
+      \bottomrule
+    \end{tabular}%
+  }
+\end{table}
+
+For the hand actuators, the randomized stiffness/damping range is approximately centered (geometric mean, under the log-uniform sampling) close to the PD gains identified from real hardware via the CMA-ES system-identification procedure of Section~\ref{sec:results-cmaes}. % the arm's nominal gains, not SysID-derived, are scaled by the same factor.
+
+% -------------------------------------------------------
+\section{Teacher Policy: Training and Results}
+\label{sec:results-teacher}
+
+This section reports the teacher's training configuration, the reward and RSI design choices that made it converge, its multi-seed evaluation under a cold-start/jitter/domain-randomization protocol, and an a posteriori comparison against three further checkpoints trained afterward (reward and seed variants) that surfaces whether the one actually carried into distillation was the best of the four.
+Figure~\ref{fig:results-agent-env-loop} gives a visual instantiation of the agent--environment loop introduced in Section~\ref{sec:method-problem}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.70\linewidth]{figures/experiments/g1_loop_v4.png}
+  \caption[Agent--environment loop instantiated with the Unitree G1 and IsaacLab.]{The general RL agent--environment loop (Section~\ref{sec:method-problem}), here instantiated with the Unitree G1 as agent and the IsaacLab scene of Figure~\ref{fig:scene-setup} as environment.}
+  \label{fig:results-agent-env-loop}
+\end{figure}
+
+
+
+
+\subsection{Training Setup and Hyperparameters}
+\label{sec:results-teacher-setup}
+
+The teacher is trained within the WBC-AGILE framework (Isaac Lab + an \texttt{rsl\_rl} fork: asymmetric actor-critic, RSI, domain randomization, L2C2),% with $4096$ parallel environments and a rollout length of $48$ steps/env ($\approx 197$k transitions/iteration). Table~\ref{tab:results-ppo-hparams} lists the PPO and network hyperparameters used for the reported checkpoint (\texttt{model\_17400.pt}, seed $42$), which also apply to every ablation in this chapter except the single one-variable-at-a-time change discussed in Section~\ref{sec:results-teacher-history}. The actor and critic share hidden-layer sizes but not the observation group: the actor trains on the noisy, clonable group, the critic on the clean, privileged one.
+with $4096$ parallel environments -- the largest batch fitting the A4000's $16$\,GB in headless mode without camera rendering ($\approx 2$--$3$\,MiB/env, profiled empirically) -- and a rollout length of $48$ steps/env ($\approx 197$k transitions/iteration), a step count chosen to keep the resulting batch divisible into four reasonably sized minibatches without retuning the optimizer (learning rate, epochs) for the env count. The $20{,}000$-iteration budget was set with margin beyond the empirically expected convergence window ($10$--$15$k iterations for this sample regime); Table~\ref{tab:results-ppo-hparams} lists the PPO and network hyperparameters used for the reported checkpoint (\texttt{model\_17400.pt}, seed $42$) that converges within that margin, short of the cap.
+
+\begin{table}[htbp]
+  \centering
+  \caption[PPO teacher training hyperparameters.]{PPO and network hyperparameters for the training run that produced the reported teacher checkpoint (\texttt{model\_17400.pt}, seed $42$). L2C2 regularization follows the WBC-AGILE reference configuration~\cite{zhao2026agilecomprehensiveworkflowhumanoid}.}
+  \label{tab:results-ppo-hparams}
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    \textbf{Hyperparameter} & \textbf{Value} \\
+    \midrule
+    Parallel environments & $4096$ \\
+    Rollout length (steps/env) & $48$ ($\approx 197$k transitions/iteration) \\
+    Max iterations & $20{,}000$ \\
+    Actor / critic hidden layers & $[256, 128, 64]$, ELU \\
+    Initial action-noise std.\ & $0.5$ (log-parameterized) \\
+    Learning rate $\eta$ & $1\times 10^{-3}$, adaptive schedule, target KL $0.01$ \\
+    Clip parameter $\epsilon_{\text{clip}}$ & $0.2$ \\
+    Entropy coefficient & $2\times 10^{-3}$ \\
+    Discount $\gamma$ & $0.995$ \\
+    GAE $\lambda$ & $0.95$ \\
+    Learning epochs  & $5$ \\
+    Minibatches & $4$ \\
+    Max gradient norm & $1.0$ \\
+    L2C2 weights $\lambda_\pi$ / $\lambda_V$ & $1.0$ / $0.1$ \\
+    Reward-normalizer decay / $\epsilon$ & $0.999$ / $1\times 10^{-2}$ \\
+    Return-scale decay & $0.99$ \\
+    Seed & $42$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Figure~\ref{fig:results-teacher-arch} shows the resulting actor/critic architecture.
+\begin{figure}[H]
+  \centering
+
+  \definecolor{steelgray}{RGB}{90,105,120}
+  \definecolor{frostfill}{RGB}{225,233,238}
+  \definecolor{petrol}{RGB}{20,95,98}
+  \definecolor{petrolfill}{RGB}{214,234,233}
+  \definecolor{bordeaux}{RGB}{120,35,45}
+  \definecolor{bordeauxfill}{RGB}{239,219,221}
+
+  \begin{tikzpicture}[
+      font=\small,
+      >={Latex[length=2mm]},
+      node distance=10mm and 24mm,
+      ioBox/.style={draw, rounded corners=2pt, align=center, minimum height=1.1cm,
+      text width=5.0cm, thick},
+      inBoxA/.style={ioBox, draw=steelgray, fill=frostfill},
+      inBoxC/.style={ioBox, draw=petrol, fill=petrolfill},
+      netBox/.style={draw, rounded corners=2pt, align=center, minimum height=1.9cm,
+      text width=5.0cm, thick},
+      netA/.style={netBox, draw=steelgray, fill=frostfill},
+      netC/.style={netBox, draw=petrol, fill=petrolfill},
+      outBox/.style={draw, very thick, rounded corners=2pt, align=center,
+      minimum width=4.4cm, minimum height=1.0cm, draw=bordeaux, fill=bordeauxfill},
+      arr/.style={-{Latex[length=2mm]}, thick, draw=gray!55},
+      miniMLP/.style={circle, draw=black!60, fill=white, minimum size=2.2mm, inner sep=0pt},
+      mlpnode/.style={circle, draw=black!70, fill=white, minimum size=2mm, inner sep=0pt, line width=0.3pt},
+      mlpline/.style={black!55, line width=0.25pt}
+    ]
+
+    % ---- inputs ----
+    \node[inBoxA] (oa) {$o^{\text{priv}}_t$\\[1pt]
+    \footnotesize proprioception, object pose/vel, goal, contact};
+    \node[inBoxC, right=of oa] (oc) {$o^{\text{priv}}_t \cup \xi$\\[1pt]
+    \footnotesize + randomized dynamics params (privileged, critic-only)};
+
+    % ---- networks ----
+    \node[netA, below=of oa] (actor)
+    {\\[9mm]Actor MLP $\pi_\theta$\\[1pt]
+    \footnotesize $[256,128,64]$, ELU};
+    \node[netC, below=of oc] (critic)
+    {\\[9mm]Critic MLP $V_\varphi$\\[1pt]
+    \footnotesize $[256,128,64]$, ELU};
+
+    % ---- mini-MLP icon, actor ----
+    % ---- classic funnel MLP icon, actor ----
+    \begin{scope}[shift={($(actor.north)+(0,-0.55)$)}, scale=0.42]
+      \foreach \i/\x in {1/-1.5,2/-0.5,3/0.5,4/1.5} \node[mlpnode] (a1\i) at (\x,0.9) {};
+      \foreach \i/\x in {1/-1.0,2/0,3/1.0}          \node[mlpnode] (a2\i) at (\x,0.3) {};
+      \foreach \i/\x in {1/-0.5,2/0.5}               \node[mlpnode] (a3\i) at (\x,-0.3) {};
+      \node[mlpnode] (a4) at (0,-0.9) {};
+      \foreach \i in {1,2,3,4} \foreach \j in {1,2,3} \draw[mlpline] (a1\i) -- (a2\j);
+      \foreach \i in {1,2,3} \foreach \j in {1,2}     \draw[mlpline] (a2\i) -- (a3\j);
+      \foreach \i in {1,2}                            \draw[mlpline] (a3\i) -- (a4);
+    \end{scope}
+
+    % ---- mini-MLP icon, critic ----
+    % ---- classic funnel MLP icon, critic ----
+    \begin{scope}[shift={($(critic.north)+(0,-0.55)$)}, scale=0.42]
+      \foreach \i/\x in {1/-1.5,2/-0.5,3/0.5,4/1.5} \node[mlpnode] (c1\i) at (\x,0.9) {};
+      \foreach \i/\x in {1/-1.0,2/0,3/1.0}          \node[mlpnode] (c2\i) at (\x,0.3) {};
+      \foreach \i/\x in {1/-0.5,2/0.5}               \node[mlpnode] (c3\i) at (\x,-0.3) {};
+      \node[mlpnode] (c4) at (0,-0.9) {};
+      \foreach \i in {1,2,3,4} \foreach \j in {1,2,3} \draw[mlpline] (c1\i) -- (c2\j);
+      \foreach \i in {1,2,3} \foreach \j in {1,2}     \draw[mlpline] (c2\i) -- (c3\j);
+      \foreach \i in {1,2}                            \draw[mlpline] (c3\i) -- (c4);
+    \end{scope}
+
+
+    % ---- outputs ----
+    \node[outBox, below=10mm of actor] (aout)
+    {$a_t \in \mathbb{R}^{9}$\\[1pt]
+    \footnotesize 7 arm joints $+\ \alpha_{\text{fingers}}+\alpha_{\text{thumb}}$};
+    \node[outBox, below=10mm of critic] (cout)
+    {$V_\varphi(o^{\text{priv}}_t,\xi) \in \mathbb{R}$};
+
+    % ---- arrows ----
+    \draw[arr] (oa) -- (actor);
+    \draw[arr] (oc) -- (critic);
+    \draw[arr] (actor) -- (aout);
+    \draw[arr] (critic) -- (cout);
+
+  \end{tikzpicture}
+  \caption[Teacher actor-critic architecture.]{Teacher actor-critic architecture. The actor $\pi_\theta$ maps the clonable, noisy observation group $o^{\text{priv}}_t$ to the $9$-dimensional action; the critic $V_\varphi$ additionally receives the episode's randomized dynamics parameters $\xi$ (asymmetric actor-critic, Section~\ref{sec:method-teacher-spaces}), unavailable to the actor and absent from the deployed policy. Actor and critic are two separate MLPs with independent parameters, sharing only hidden-layer sizes and activation (Table~\ref{tab:results-ppo-hparams}), following \texttt{rsl\_rl}'s standard \texttt{ActorCritic} module.}
+  \label{fig:results-teacher-arch}
+\end{figure}
+
+The return-scale decay is the one entry that differs across this lineage: $0.99$ for the reported run, after $0.999$ was found, in a separate run, to adapt too slowly to the reward-scale jump from the sparse \texttt{success} bonus and to diverge numerically (Section~\ref{sec:results-teacher-stability}).
+
+\paragraph{Fingertip effort limits.} The hand actuators' \texttt{effort\_limit\_sim} is derived analytically: the Inspire RH56DFTP manual specifies $30$\,N total grip force over five fingers ($6$\,N/finger); with a $0.051$\,m lever arm measured on the robot's USD asset, this gives a $0.4$\,Nm finger effort limit, with the thumb set slightly higher ($0.5$--$0.6$\,Nm) to carry a larger share of the grasp reaction force. This is distinct from the CMA-ES-identified stiffness/damping gains (Section~\ref{sec:results-cmaes}): the effort limit bounds commandable grip force, the gains govern joint-level tracking response.
+
+\paragraph{Prepare-training verification.} Before committing to any run, the environment was verified using WBC-AGILE's own interactive debug tooling (\emph{prepare} stage, Step~1 of Figure~\ref{fig:method-agile-workflow}) -- a joint-position GUI, an object-manipulation GUI, and a live reward-term visualizer, attached to the task's own \texttt{env\_cfg} -- to catch model/MDP misconfigurations before spending GPU hours (Figure~\ref{fig:method-prepare-debug}). Given the fixed-base, single-arm constraint of this project, this step confirmed the actual action-space dimensionality, the safe range of motion, the underactuated fingers' mimic-joint behaviour, that the frozen right arm holds its neutral pose under load, and that contact-dependent reward terms activate on the correct links with the expected sign.
+
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/experiments/isaaclab_step1_agile.png}
+  \caption[WBC-AGILE prepare-training debug GUIs.]{WBC-AGILE's interactive debug tooling, attached to this task's \texttt{env\_cfg} within Isaac Sim, used during prepare-training verification: joint-position controller (left) and object-pose controller (right), and the PickPlace reward monitor with per-term weights, values, and reward history (bottom).}
+  \label{fig:method-prepare-debug}
+\end{figure}
+
+\subsection{Reward Formulations Compared}
+\label{sec:results-teacher-rewards}
+
+Two instantiations of the gated reward (Equation~\eqref{eq:method-gated-reward}, Section~\ref{sec:method-teacher-ppo}) are compared: $\mathcal{R}_{\text{gated}}$,% (\texttt{rewards\_viral\_v26.py}),
+the dense reward that trains the thesis teacher, and $\mathcal{R}_{\text{min}}$ %(\texttt{rewards\_viral.py})
+, a deliberately minimal reformulation used as an ablation (Section~\ref{sec:results-teacher-history}). Table~\ref{tab:results-reward-weights} gives the outer weights $w_i$ for $\mathcal{R}_{\text{gated}}$; diagnostic-only terms (weight $10^{-3}$) and terms not part of the trained reward (a per-fingertip slip penalty, a lateral-velocity-during-pick penalty) are omitted, as they contribute negligibly to the return.
+
+\begin{table}[htbp]
+  \centering
+  \caption[Outer reward weights, $\mathcal{R}_{\text{gated}}$.]{Outer weights $w_i$ of the gated reward $\mathcal{R}_{\text{gated}}$, as configured for the reported teacher run.}
+  \label{tab:results-reward-weights}
+  \begin{tabular}{@{}llr@{}}
+    \toprule
+    \textbf{Category} & \textbf{Term} & \textbf{Weight $w_i$} \\
+    \midrule
+    \multirow{6}{*}{Task} & reach & $1.0$ \\
+    & grasp & $2.0$ \\
+    & lift & $30.0$ \\
+    & place & $25.0$ \\
+    & release & $5.0$ \\
+    & success (terminal) & $60.0$ \\
+    \midrule
+    \multirow{2}{*}{Safety / process} & drag & $-20.0$ \\
+    & lean & $-5.0$ \\
+    \midrule
+    \multirow{4}{*}{Effort / Regularization} & joint velocity & $-5\times 10^{-4}$ \\
+    & torque limit & $-1\times 10^{-3}$ \\
+    & action rate & $-1\times 10^{-2}$ \\
+    & joint acceleration & $-2.5\times 10^{-7}$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The term \texttt{success} carries by far the largest weight so it dominates the return once episodes start succeeding; \texttt{lift}/\texttt{place} are weighted an order of magnitude above \texttt{reach}/\texttt{grasp} since they most directly gate task completion. $\mathcal{R}_{\text{min}}$ uses the same effort/safety terms at the same weights but reduces the task terms to four static, additive forms (\texttt{reach}, \texttt{grasp}, \texttt{lift}, \texttt{place}), dropping the dedicated \texttt{transport} term.
+
+\subsection{RSI Reference Buffer}
+\label{sec:results-teacher-rsi-gen}
+
+The RSI reference buffer $\mathcal{B}$ was generated entirely in simulation via a scripted DiffIK controller, in three steps: generation, visual filtering, and buffer construction.
+
+\paragraph{Generation.} Reference trajectories were generated with a task variant whose action space is $[\text{ee\_pose}(7), \text{hand}(6)] \in \mathbb{R}^{13}$, distinct from the teacher's $9$-DoF delta action space -- this is not reconciled because RSI extracts only the resulting \emph{state} (joint positions, object pose, task phase), never the demonstration's own actions. Each demonstration follows an eight-waypoint trajectory (reach, approach, grasp, lift, two transport waypoints, release, retract), tracked closed-loop, with the wrist locked after lift and SLERP orientation interpolation during lift only. A demonstration is discarded if the object's height drops below $0.60$\,m at any point -- in practice the dominant failure mode is a failed initial grasp (object never lifted), rather than a drop occurring later in an otherwise correct trajectory. Of fifty generated demonstrations, six were used to build the final buffer.
+
+\paragraph{Filtering and construction.} Every recorded demonstration was visually inspected (HDF5 $\to$ animated GIF review); six of fifty were judged valid and kept. These were converted into a \texttt{.npz} buffer storing, per frame, left-arm joint positions, a two-dimensional hand synergy coordinate (\texttt{alpha}), object pose, and task phase. The synergy coordinate comes from the \emph{measured} finger/thumb joint positions, not the commanded target, which closes beyond the teacher's own joint limits and would seed episodes with fingers already interpenetrating the object (large PhysX contact impulse, entropy spike at iteration $0$); the commanded value is used only as a fallback. Frames are subsampled to $25$\,Hz -- halving the recording rate to discard near-duplicate snapshots, not to match the $50$\,Hz training rate, since RSI consumes isolated reset states rather than a time-synchronized trajectory -- giving a buffer of $990$ snapshots from the six demonstrations (Table~\ref{tab:results-teacher-history}, entry v23). Sharing one deterministic waypoint schedule, these snapshots are temporally dense along a single trajectory shape rather than diverse across independent ones -- a limitation that later surfaces as the $\sim$15-point success gap between scenarios C and C$_{v2}$ (Section~\ref{sec:results-teacher-eval}).
+
+\subsection{Training Curves}
+\label{sec:results-teacher-curves}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/experiments/teacher_curves_v30_seed42.png}
+  \caption[Teacher training curves, $\mathcal{R}_{\text{gated}}$ (v30, seed 42).]{Per-phase diagnostic-metric curves for the reported teacher ($\mathcal{R}_{\text{gated}}$, v30, seed 42): \texttt{m\_near}, \texttt{m\_touch}, \texttt{m\_thumb}, \texttt{m\_thumb\_grasp}, \texttt{m\_lift}, \texttt{m\_release}, \texttt{m\_place}, \texttt{m\_place\_scratch}, \texttt{m\_success\_terminal}, \texttt{d\_reach}, \texttt{d\_force}, \texttt{d\_lift\_h}, \texttt{d\_place\_xy}. This run was trained across three resumed sub-runs (v28$\to$v29$\to$v30, same reward formulation); dashed vertical lines mark the two resume boundaries, the first coinciding with the \texttt{RSI\_OFFSET} curriculum bug and the second with its fix (Section~\ref{sec:method-teacher-rsi}).}
+  \label{fig:results-teacher-curves-v30}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/experiments/teacher_curves_v31_seed42_phases.png}
+  \caption[Teacher training curves, $\mathcal{R}_{\text{min}}$ (v31, seed 42) -- task-progress phases.]{Per-phase reward curves for the minimal-reward ablation ($\mathcal{R}_{\text{min}}$, v31, seed 42), same PPO configuration as Figure~\ref{fig:results-teacher-curves-v30}: \texttt{m\_near}, \texttt{m\_touch}, \texttt{m\_thumb}, \texttt{m\_thumb\_grasp}, \texttt{m\_lift}, \texttt{m\_release}, \texttt{m\_place}, \texttt{m\_place\_scratch}. Trained as a single uninterrupted run from iteration 0.}
+  \label{fig:results-teacher-curves-v31-a}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/experiments/teacher_curves_v31_seed42_terminal_diag.png}
+  \caption[Teacher training curves, $\mathcal{R}_{\text{min}}$ (v31, seed 42) -- terminal bonus and diagnostics.]{Terminal success bonus and diagnostic-only metrics for the same run as Figure~\ref{fig:results-teacher-curves-v31-a}: \texttt{m\_success\_terminal}, \texttt{d\_reach}, \texttt{d\_force}, \texttt{d\_lift\_h}, \texttt{d\_place\_xy}.}
+  \label{fig:results-teacher-curves-v31-b}
+\end{figure}
+
+Figure~\ref{fig:results-teacher-curves-v30} shows no dip coinciding with the resume boundaries beyond the already-documented curriculum bug (Section~\ref{sec:results-teacher-stability}). Figures~\ref{fig:results-teacher-curves-v31-a}--\ref{fig:results-teacher-curves-v31-b} show a synchronized dip across grasp/lift/place/release/success around iteration $9{,}000$--$10{,}000$, coinciding with the point at which the RSI curriculum's scratch-reset probability finishes annealing (iteration $6{,}000$); every metric recovers fully within the remaining budget, with no crash or second collapse.
+
+Both formulations were trained under the identical configuration of Table~\ref{tab:results-ppo-hparams} and the same seed. $\mathcal{R}_{\text{min}}$ (v31) shows a synchronized dip across grasp/lift/place/release/success around iteration $9{,}000$--$10{,}000$, coinciding with the point at which the RSI curriculum's scratch-reset probability finishes annealing (iteration $6{,}000$); every metric recovers fully within the remaining budget, with no crash or second collapse. $\mathcal{R}_{\text{gated}}$ (v30) shows no comparable dip.
+
+\subsection{Optimization Stability}
+\label{sec:results-teacher-stability}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/experiments/teacher_stability_entropy_noisestd.png}
+  \caption[Entropy and noise-std guard evolution.]{Policy differential entropy $H(\pi)$ and per-group action standard deviation over training, before and after tightening the noise-std ceiling ($8$--$12\,$Nm $\to 0.4\,$Nm) and the max-std bound ($1.3\to0.6$); the early configuration's entropy peak at $14.4$\,nats, past the point where the PPO log-probability ratio loses numerical precision, motivated both guards.}
+  \label{fig:results-teacher-entropy-noisestd}
+\end{figure}
+
+Two stability guards -- a noise-std clamp on the actor's per-group standard deviation and an entropy safeguard that aborts once differential entropy crosses a fixed ceiling -- were created and tuned over early training iterations, in response to an early configuration whose entropy climbed to $14.4$\,nats, past the point where the PPO log-probability ratio loses numerical precision (Figure~\ref{fig:results-teacher-entropy-noisestd}). The noise-std ceiling was tightened from an initial $8$--$12$\,Nm down to $0.4$\,Nm, and the max action standard deviation lowered from $1.3$ to $0.6$.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/experiments/teacher_stability_nan_divergence.png}
+  \caption[NaN divergence under slow reward-normalizer adaptation.]{Value-function loss, mean reward, and learning rate for the v30\_seed42 teacher run, continued past the reported checkpoint under its original \texttt{return\_scale\_decay}$=0.999$: the normalizer fails to track the order-of-magnitude reward-scale jump from the sparse \texttt{success} bonus, and the run diverges to \texttt{NaN} at iteration $17{,}433$. The x-axis shows cumulative steps across the three stitched resume segments; iteration $17{,}433$ falls within the final segment, offset by the preceding segments' lengths. The reported checkpoint (\texttt{model\_17400.pt}) predates this iteration and is unaffected.}
+  \label{fig:results-teacher-nan-divergence}
+\end{figure}
+
+Even with both guards active, one further divergence occurred downstream of the reported checkpoint: the same v30\_seed42 run, continued past \texttt{model\_17400.pt} under its original \texttt{return\_scale\_decay}$=0.999$, diverged to \texttt{NaN} at iteration $17{,}433$ (Figure~\ref{fig:results-teacher-nan-divergence}), consistent with too-slow adaptation to the order-of-magnitude reward-scale jump from the sparse \texttt{success} bonus; decay $0.99$ was adopted for subsequent runs and no further divergence was observed. The reported checkpoint (\texttt{model\_17400.pt}) predates iteration $17{,}433$ and is unaffected, but the same faulty setting reappeared with the same signature in one a posteriori ablation run (Section~\ref{sec:results-teacher-posthoc}).
+
+% \subsection{Collision and Contact Handling}
+% \label{sec:results-teacher-collision}
+
+% No reward term is dedicated to collision avoidance. Safety around contact is handled indirectly: the \texttt{lean} penalty discourages tilting the object during pick (ruling out low-cost side-on grasps), the \texttt{drag} penalty discourages sliding the object on the table, the action-norm/rate/acceleration terms discourage sudden high-force commands, and finger-object interpenetration is ultimately prevented by the physics engine's own collision resolution rather than by any reward term. This did not prevent the teacher from learning safe, stable grasps (Section~\ref{sec:results-teacher-eval}), but the absence of unsafe contact behaviour is a property that emerged under this training distribution, not one enforced directly.
+
+\subsection{Domain Randomization Axes}
+\label{sec:results-teacher-dr}
+
+Table~\ref{tab:results-dr-axes} reports the per-parameter ranges used for the reported teacher run, resampled once per episode (dynamics/observation) or log-uniformly (actuator gains, following VIRAL's Table~7~\cite{viral25}).
+
+\begin{table}[htbp]
+  \centering
+  \caption[Domain-randomization ranges used for the teacher.]{Per-parameter domain-randomization ranges used for the reported teacher run.}
+  \label{tab:results-dr-axes}
+  \small
+  \begin{tabularx}{\textwidth}{@{}l l X@{}}
+    \toprule
+    Category & Parameter & Range \\
+    \midrule
+    \multirow{4}{*}{Dynamics ($\xi_{\text{dyn}}$)} & Object mass (scale) & $[0.7,\,1.3]\times$ nominal \\
+    & Static / dynamic friction & $[0.5,\,1.1]$ / $[0.4,\,0.9]$ \\
+    & Restitution & $[0.0,\,0.1]$ \\
+    & Stiffness/damping (arm+hand) & $[0.80,\,1.20]$ / $[0.70,\,1.30]$, log-uniform \\
+    \midrule
+    \multirow{3}{*}{Observation ($\xi_{\text{obs}}$, policy)} & Object position noise & $\pm 1$\,cm (uniform) \\
+    & Object orientation noise & $\pm 0.03$\,rad (uniform) \\
+    & Fingertip force noise & $\pm 0.15$\,N (uniform) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+These ranges are deliberately moderate (object mass/friction $\pm$30\%/10--20\%, actuator gains $\pm$20--30\%) rather than aggressive: with a dense, multi-term reward, overly aggressive randomization risks destabilizing an already delicate training process for a sim-to-real benefit only realized once the corresponding physical parameters are identified via SysID (Section~\ref{sec:results-sysid}). The multi-seed evaluation of Section~\ref{sec:results-teacher-eval} is the empirical check on whether this setting already suffices.
+
+\subsection{Training History}
+\label{sec:results-teacher-history}
+
+The final configuration is the outcome of an iterative process spanning approximately thirty runs under a strict discipline: one change at a time, each with a kill criterion fixed before the run started. Table~\ref{tab:results-teacher-history} summarizes the main turning points. Early runs, before RSI, followed an explicit four-stage curriculum with a fixed pregrasp reset, producing local-optimum plateaus (stable grasp that never converts into a lift); a separate bug in this period left the thumb-yaw joint frozen, zeroing the thumb-contact metric and every downstream reward term from iteration $0$.
+
+\begin{table}[htbp]
+  \centering
+  \caption[Summary of teacher training iterations.]{Main configuration changes across the teacher training history. ``Diff'' gives the one variable changed relative to the previous entry.}
+  \label{tab:results-teacher-history}
+  \begin{tabular}{@{}p{1.6cm}p{4.5cm}p{6.7cm}@{}}
+    \toprule
+    \textbf{Version} & \textbf{Main diff} & \textbf{Outcome} \\
+    \midrule
+    $\le$v20 & Explicit four-stage curriculum; fixed pregrasp reset & A frozen thumb-yaw joint prevented opposition entirely: the thumb-contact metric, and every downstream reward term depending on it, stayed at zero from iteration $0$. \\
+    v21--v22 & Bug fixed; explicit curriculum retained & Hovering local-optimum plateau; premature kill criteria ($\sim$1300 iter) cut off some potentially recoverable runs. \\
+    v23 & Explicit curriculum dropped; synthetic RSI introduced ($990$ snapshots, $6$ scripted DiffIK demos); reward switched to gated, absolute form & Single highest-leverage fix of the whole history: unblocks the exploration bottleneck of every earlier run. \\
+    v23--v28 & Continued weight refinement of the gated reward & Lineage establishing the reward, RSI schedule and PPO configuration essentially unchanged into v30. \\
+    v29 & Resume from v28 & Intermediate checkpoint. \\
+    v30 & Resume from v29; corrects an RSI-offset issue in the curriculum schedule; return-scale decay $0.999\to 0.99$ (\texttt{model\_17400.pt}, seed $42$) & Reported teacher: $97$--$99\%$ success (Section~\ref{sec:results-teacher-eval}). \\
+    v31 & Reward switched to $\mathcal{R}_{\text{min}}$; trained from scratch, same seed as v30 & Completed cleanly, $20$k iterations, no crash; the reward ablation of Section~\ref{sec:results-teacher-posthoc}. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The turning point of the whole history is v23: introducing RSI from a small, entirely synthetic buffer is what first exposes the policy to the later task stages (grasp, lift, place) early enough in training to learn them at all. Every configuration from v23 onward keeps this mechanism.
+
+\subsection{Additional Teacher Checkpoints}
+\label{sec:results-teacher-others}
+
+% Two further checkpoints, v30/seed$0$ and v31/seed$0$, were trained afterwards as the seed arm of the same sensitivity study, compared quantitatively in Section~\ref{sec:results-teacher-posthoc}.
+
+Two further checkpoints, v30/seed$0$ and v31/seed$0$, were trained afterwards as the seed arm of the same sensitivity study, compared quantitatively in Section~\ref{sec:results-teacher-posthoc}. Together with the reported teacher (v30/seed$42$) and the reward ablation (v31/seed$42$, Section~\ref{sec:results-teacher-rewards}), these four checkpoints form the full comparison set of Sections~\ref{sec:results-teacher-eval}--\ref{sec:results-teacher-posthoc}.
+
+\paragraph{v30/seed$0$.} Same configuration as the reported teacher, seed changed to $0$. Diverged to \texttt{NaN} at iteration $\approx 13{,}685$ -- the same signature and root cause as the divergence of Section~\ref{sec:results-teacher-stability} (return-scale decay $0.999$) -- and was resumed from \texttt{model\_13600.pt} with the decay and learning rate corrected before continuing to $20$k iterations.
+
+\paragraph{v31/seed$0$.} Same configuration as v31/seed$42$, seed changed to $0$, launched directly with the already-corrected configuration. Completed cleanly; its evaluation result (a non-genuine, grasp-free exploit of the success criterion, Section~\ref{sec:results-teacher-posthoc}) was only detected downstream, at evaluation time.
+
+\subsection{Evaluation: Multi-Seed Protocol}
+\label{sec:results-teacher-eval}
+
+\paragraph{Tooling.} All evaluation numbers use \texttt{eval\_teacher\_pickplace.py}, a fork of WBC-AGILE's \texttt{scripts/eval.py} with an added task-specific metrics collector. Two layers are collected together: AGILE's own \texttt{PolicyEvaluator} (generic motion metrics, per-episode Parquet trajectories, optional HTML report) and a custom \texttt{PickPlaceMetricsCollector} (per-phase success, dropped-after-lift, cycle time, grip-at-lift-off, grasp slip, jerk/acceleration RMS, joint-limit violation rate, torque as a fraction of \texttt{effort\_limit\_sim}). Phase-success criteria come directly from the checkpoint's own reward python module %(\texttt{rewards\_viral\_v26.py}
+for $\mathcal{R}_{\text{gated}}$, \texttt%{rewards\_viral.py}
+and $\mathcal{R}_{\text{min}}$, so evaluation cannot drift from what each policy was trained on. Results over five seeds are aggregated by \texttt{aggregate\_pickplace\_eval.py}, which flags any metric with relative std above $20\%$ across seeds; no metric in Table~\ref{tab:results-teacher-eval} was flagged.
+
+The reported teacher (\texttt{model\_17400.pt}, seed $42$) is evaluated under four scenarios, $5$ seeds ($0$--$4$), $320$ episodes/scenario/seed:
+\begin{itemize}
+  \item A -- \emph{cold-start}: no DR, no jitter, no RSI seeding, deterministic reset. Repeatability and cross-checkpoint regression check.
+  \item B -- \emph{jitter}: as A, with $\pm 3$\,cm uniform object-spawn jitter, testing robustness to a geometric perturbation.
+  \item C$_{v2}$ -- \emph{domain randomization only}: RSI disabled, full DR active. Headline scenario, since RSI is training-only and has no deployment-time equivalent.
+  \item C -- \emph{stochastic} (RSI $+$ DR): mirrors the training distribution; kept only as an internal diagnostic, not a headline number.
+\end{itemize}
+
+\begin{table}[htbp]
+  \centering
+  \caption[Teacher multi-seed evaluation results.]{Multi-seed evaluation of the reported teacher (\texttt{model\_17400.pt}), mean $\pm$ std over $5$ seeds, $n=320$ episodes/seed in every scenario.}
+  \label{tab:results-teacher-eval}
+  \resizebox{\textwidth}{!}{%
+    \begin{tabular}{@{}lcccc@{}}
+      \toprule
+      Metric & A (cold-start) & B (jitter) & C$_{v2}$ (headline) & C (RSI+DR)\textsuperscript{*} \\
+      \midrule
+      Success & $99.81\pm 0.25\%$ & $99.44\pm 0.12\%$ & $\mathbf{97.13\pm 1.03\%}$ & $82.50\pm 2.34\%$ \\
+      Dropped after lift & $0.19\pm 0.25\%$ & $0.56\pm 0.13\%$ & $2.81\pm 1.12\%$ & $14.29\pm 2.36\%$ \\
+      Cycle time (s) & $1.810\pm 0.003$ & $1.825\pm 0.002$ & $1.895\pm 0.010$ & $1.875\pm 0.013$ \\
+      Jerk RMS, arm (rad/s$^3$) & $943\pm 15$ & $913\pm 12$ & $1164\pm 11$ & $1295\pm 58$ \\
+      Jerk RMS, hand (rad/s$^3$) & $805\pm 4$ & $903\pm 10$ & $977\pm 5$ & $1025\pm 27$ \\
+      Limit violation, arm & $0.000\pm 0.000\%$ & $0.021\pm 0.024\%$ & $0.077\pm 0.063\%$ & $2.160\pm 0.410\%$ \\
+      Limit violation, hand & $0.246\pm 0.002\%$ & $0.276\pm 0.007\%$ & $0.341\pm 0.015\%$ & $0.468\pm 0.043\%$ \\
+      \bottomrule
+    \end{tabular}%
+  }
+\end{table}
+\textsuperscript{*}See the open anomaly discussed in Section~\ref{sec:results-teacher-posthoc}: the raw per-seed files underlying this column could not be re-verified against current logs.
+
+C$_{v2}$ is therefore the headline rate, since it reflects deployment conditions without the training-only RSI mechanism.
+
+The teacher trained here reaches $97.13\pm1.03\%$ on C$_{v2}$, a cold-start, domain-randomized evaluation with RSI disabled, confirming the policy does not rely on RSI seeding at test time -- consistent with VIRAL's own finding that RSI is critical during training but is not a deployment-time mechanism.
+
+% \paragraph{Open anomaly.} For the reported teacher only, the aggregated \texttt{stochastic} result matches C$_{v2}$ to four decimal places on every metric, reproduced under an independent re-run. No equivalent match occurs for v31/seed$42$ or v31/seed$0$, ruling out a general pipeline bug. The likely cause -- that RSI seeding was not applied at runtime for this checkpoint/task combination -- could not be confirmed, since per-episode metrics do not record whether RSI seeding was active. This does not affect the chapter's ranking, which relies only on cold-start, jitter and C$_{v2}$; it is recorded as a known limitation of the evaluation infrastructure for this checkpoint.
+
+The low jerk-RMS figures across scenarios (Table~\ref{tab:results-teacher-eval}) are consistent with the L2C2/action-regularization scheme of Section~\ref{sec:method-teacher-regularization}, whose explicit target was exactly this kind of trackable, sim-to-real-smooth command
+
+\subsection{Cross-Seed and Cross-Reward Teacher Comparison}
+\label{sec:results-teacher-posthoc}
+
+Three further checkpoints (v30/seed$0$, v31/seed$42$, v31/seed$0$) were trained after the reported teacher (v30/seed$42$) had already been carried into distillation, as a sensitivity study, and evaluated under the identical protocol on cold-start, jitter and C$_{v2}$ (\texttt{stochastic} excluded, for the same reason it is excluded from the headline metric: RSI seeding has no deployment-time equivalent).
+\begin{table}[htbp]
+  \centering
+  \caption[Success rate, four teacher checkpoints, three scenarios.]{Success rate of all four teacher checkpoints on the three valid evaluation scenarios, $5$ seeds, $n=320$ episodes/seed.}
+  \label{tab:results-teacher-posthoc-success}
+  \setlength{\tabcolsep}{18pt}   % allarga i spazi tra le colonne
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    \textbf{Teacher} & \textbf{Cold-start (\%)} & \textbf{Jitter (\%)} & \textbf{C$_{v2}$, headline (\%)} \\
+    \midrule
+    v31/seed$42$ & $\mathbf{100.0}$ & $\mathbf{100.0}$ & $\mathbf{99.5}$ \\
+    v30/seed$42$ (thesis teacher) & $99.8$ & $99.4$ & $97.1$ \\
+    v30/seed$0$ & $0.0$ & $0.0$ & $0.0$ \\
+    v31/seed$0$\textsuperscript{*} & $(100.0)$ & $(100.0)$ & $(99.5)$ \\
+    \bottomrule
+  \end{tabular}
+  \par\raggedright\footnotesize\textsuperscript{*}v31/seed$0$'s success is not genuine on any scenario (grasp-quality diagnostics below); excluded from the ranking.
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \caption[A posteriori comparison of the four teacher checkpoints, C$_{v2}$.]{Cross-seed, cross-reward comparison on C$_{v2}$, $5$ seeds, $n=320$ episodes/seed.}
+  \label{tab:results-teacher-posthoc}
+  \resizebox{\textwidth}{!}{%
+    \begin{tabular}{@{}lcccc@{}}
+      \toprule
+      \textbf{Teacher} & \textbf{Dropped after lift (\%)} & \textbf{Cycle time (s)} & \textbf{Thumb contact} & \textbf{Grip @ lift-off} \\
+      \midrule
+      v30/seed$42$ (thesis teacher) & $2.8$ & $1.895$ & $1.00$ & $0.79$ \\
+      v30/seed$0$ & $98.4$ & -- & $0.99$ & $0.76$ \\
+      v31/seed$42$ & $\mathbf{0.4}$ & $\mathbf{1.220}$ & $1.00$ & $0.45$ \\
+      v31/seed$0$\textsuperscript{*} & $(0.4)$ & $(1.059)$ & $\mathbf{0.00}$ & $\mathbf{0.04}$ \\
+      \bottomrule
+    \end{tabular}%
+  }
+  \raggedright\footnotesize\textsuperscript{*}Nominal success comparable to the other checkpoints but with near-zero thumb contact and grip force: task completed without a genuine grasp. Excluded from the ranking.
+\end{table}
+
+v30/seed$0$ reaches lift and thumb-contact as reliably as the thesis teacher (thumb contact $\approx 0.99$, grip $0.76$--$0.79$) but never completes release, giving $0\%$ success with low variance across seeds -- consistent with convergence to a local optimum in the task's final phase, a documented property of PPO with shaped, multi-term rewards~\cite{henderson2018deep}. v31/seed$0$ reaches near-$100\%$ nominal success but with $0\%$ thumb contact and near-zero grip force at lift-off: since the success criterion checks only the object's final position, the task is completed without a genuine grasp, so this checkpoint is excluded from the ranking.
+
+With v31/seed$0$ excluded, the valid ranking on C$_{v2}$ is v31/seed$42$ ($99.5\%$) ahead of v30/seed$42$, the checkpoint used for distillation ($97.1\%$), ahead of v30/seed$0$ ($0\%$); the same ordering holds on cold-start and jitter. v31/seed$42$ also completes the task $36\%$ faster ($1.22$\,s vs.\ $1.90$\,s) and drops the object after lift less often ($0.4\%$ vs.\ $2.8\%$).
+
+The teacher used for distillation was therefore not the best of the four checkpoints eventually trained; it was selected under time constraints, before the other three existed. Repeating student distillation on v31/seed$42$ is left as future work (Chapter~\ref{chap:discussion}).
+
+% -------------------------------------------------------
+\section{Student Policies: Training and Results}
+\label{sec:results-student}
+
+The teacher used throughout as the source of both frozen action labels and the RSI distribution is the reported teacher of Section~\ref{sec:results-teacher-setup}, \texttt{model\_17400.pt} (v30, seed $42$), exported to TorchScript.
+\subsection{Visual Data Augmentation}
+\label{sec:results-student-augment}
+
+Two image-augmentation pipelines are used, one per family of student tracks. Both act on the RGB frame $I_t$ before the visual encoder, in training mode only.
+
+\paragraph{Kornia pipeline.} The first is built on \texttt{Kornia} rather than a CPU-side library so that it runs as a batched tensor operation on the same device as rendering and the forward pass, with no host-device transfer, which matters at the scale it runs at (up to $1024$ parallel environments). The frame is center-cropped to $240{\times}240$, resized to $224{\times}224$, perturbed, clamped to $[0,1]$ and ImageNet-normalized. Table~\ref{tab:results-student-augment} lists the photometric perturbations, which follow the image data augmentation entries of VIRAL's DR table~\cite{viral25}; each is applied with probability $p$, with parameters sampled independently per frame. On top of these, a random-resized crop (scale $\mathcal{U}(0.85, 1.05)$, aspect ratio $\mathcal{U}(0.95, 1.05)$, $p=0.5$, output $224{\times}224$) is applied after the photometric terms, as a margin against sim-to-real framing mismatch of the fixed desk camera.
+
+\begin{table}[htbp]
+  \centering
+  \caption[Kornia image-augmentation parameters.]{Data Augmentation (Kornia pipeline) --- Photometric perturbations applied to the RGB input, sampled independently per frame. Gaussian noise std and blur kernel are fixed, not sampled.}
+  \label{tab:results-student-augment}
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    Transform & Range & $p$ \\
+    \midrule
+    Brightness & $\mathcal{U}(0.7, 2.0)$ & $0.25$ \\
+    Contrast & $\mathcal{U}(0.5, 1.5)$ & $0.25$ \\
+    Saturation & $\mathcal{U}(0.5, 2.0)$ & $0.25$ \\
+    Hue & $\mathcal{U}(-0.1, 0.1)$ & $0.50$ \\
+    Gaussian noise (std) & $0.15$ (fixed) & $0.25$ \\
+    Gaussian blur (kernel, $\sigma$) & $3{\times}5$ (fixed), $\sigma \sim \mathcal{U}(0.1, 1.5)$ & $0.25$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{ACT track.} The ACT student with the frozen DINOv3 backbone uses a deliberately milder CPU/\texttt{torchvision} pipeline (Table~\ref{tab:results-act-augment}), applied to raw pixels in $[0,1]$ before the LeRobot normalization. A frozen backbone cannot adapt to compensate for perturbations, so strong augmentation risks suppressing its features. Unlike the Kornia pipeline, the \texttt{ColorJitter} factors are drawn once per batch rather than per frame, and every transform is applied to every batch ($p=1$).
+
+\begin{table}[htbp]
+  \centering
+  \caption[ACT-track image-augmentation parameters.]{Data Augmentation (ACT track) --- \texttt{torchvision} perturbations on the RGB input; jitter factors are shared across the batch.}
+  \label{tab:results-act-augment}
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    Transform & Range & $p$ \\
+    \midrule
+    Brightness (factor) & $\mathcal{U}(0.85, 1.15)$ & $1.0$ \\
+    Contrast (factor) & $\mathcal{U}(0.85, 1.15)$ & $1.0$ \\
+    Saturation (factor) & $\mathcal{U}(0.85, 1.15)$ & $1.0$ \\
+    Hue (shift) & $\mathcal{U}(-0.02, 0.02)$ & $1.0$ \\
+    Gaussian noise ($\sigma$) & $0.02$ (fixed) & $1.0$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+At evaluation and deploy no perturbation is applied: the frame goes through the same deterministic crop and resize (Kornia tracks) and ImageNet normalization, so the encoder sees unperturbed frames matching its pretraining statistics, with domain-randomized appearance as the only remaining train/eval visual difference. No held-out ablation isolating the augmentation was run; its effect is monitored indirectly via per-dimension NRMSE (elevated NRMSE on visually-dependent dimensions would flag over-strong augmentation) and, more directly, via a \texttt{backbone\_health} canary (mean/std of the pooled embedding norm, per-dimension std, within-batch cosine similarity) logged every metrics window. An aggressive pipeline collapses embeddings toward a single point (cosine similarity $\to1$) well before this shows up as a success-rate regression.
+
+\subsection{DAgger-BC: Online Distillation}
+\label{sec:results-student-dagger}
+
+Unlike the offline tracks, DAgger-BC never stops interacting with the simulator: the frozen teacher and student both run forward inside the same live environment for the whole run, and the student's mixing coefficient $\alpha$ decides, per environment at every episode boundary, whether the executed action comes from the teacher or the student -- the student's own action is always computed, since the BC/DAgger loss is computed against it.
+
+\paragraph{Simulation and rendering.} Built on the teacher's Isaac Lab + \texttt{rsl\_rl}-fork infrastructure, extended with rendered observation via Isaac Lab's \texttt{TiledCamera} (batches all environments' camera views into one framebuffer; the per-environment \texttt{CameraCfg} used in early exploration does not scale to $1024$ environments on a single L40S). The simulated sensor updates on a fixed $0.04$\,s period ($25$\,Hz, one frame every two policy steps) for simplicity and rendering cost, with \texttt{render\_interval} raised from $2$ to $4$ so the RTX pass fires once per camera update rather than every physics step; the real D435i's own irregular $\sim$30\,fps-vs-$50$\,Hz sampling pattern is instead injected stochastically at the observation level (Sensor realism and DR, below), not reproduced by this periodic render schedule. Sensor intrinsics are aligned to the real D435i (HFOV $69.4^{\circ}$, $1.88$\,mm focal length, $424\times240$ native, center-cropped to $240\times240$, resized to the $224\times224$ DINOv3 input), so the same crop-then-resize chain applies bit-for-bit to the real stream at deploy.
+
+\paragraph{Student architecture.} The student observes a $36$-dimensional group built to be measurable on the real robot at deploy: arm joint positions, a $6$-DoF (not $12$) reduced hand encoding matching the Inspire hand's Modbus registers, fingertip forces clamped to $39.2$\,N (the real sensor's saturation, corrected from an earlier $50$\,N assumption), the 2D hand-synergy command, the previous action, and the end-effector position and orientation -- concatenated with a $768$-d embedding from the frozen DINOv3 ConvNeXt-Tiny backbone (fp16, never fine-tuned), as summarized in Figure~\ref{fig:results-dagger-architecture}.The object's own pose is deliberately excluded, forcing the policy to depend on the visual channel for anything object-relative rather than learning a shortcut through a privileged coordinate absent on the real robot. Fusion: late concatenation, LayerNorm (not BatchNorm, since the training batch is a non-stationary mixture of teacher- and student-driven rollouts), a feature-level history stack (no extra backbone passes), and an MLP head with orthogonal init and output-gain $0.01$ (without which the first student rollouts saturate the action clamp). Proprioceptive normalization statistics are collected independently for the student; the two hand-related groups are excluded from normalization (near-zero variance during reach, numerically unstable to normalize; scale already bounded, handled by LayerNorm downstream).
+
+% \begin{figure}[htbp]
+%   \centering
+%   \begin{tikzpicture}[
+%       font=\small,
+%       >={Latex[length=2mm]},
+%       node distance=10mm and 14mm,
+%       ioBox/.style={draw, rounded corners=2pt, align=center, minimum height=1.1cm,
+%       text width=3.3cm, thick, draw=gray!60, fill=gray!6},
+%       frozenBox/.style={draw, rounded corners=2pt, align=center, minimum height=1.3cm,
+%       text width=3.3cm, very thick, dashed, draw=steelgray, fill=frostfill},
+%       trainBox/.style={draw, rounded corners=2pt, align=center, minimum height=1.1cm,
+%       text width=3.3cm, thick, draw=petrol, fill=petrolfill},
+%       fuseBox/.style={draw, rounded corners=2pt, align=center, minimum height=1.1cm,
+%       text width=6.9cm, thick, draw=indigo, fill=indigofill},
+%       outBox/.style={draw, rounded corners=3pt, align=center, minimum height=1.1cm,
+%       text width=5.0cm, very thick, draw=bordeaux, fill=bordeauxfill},
+%       frozenBadge/.style={draw=steelgray, fill=white, circle, inner sep=1.2pt,
+%       very thick, font=\small, text=steelgray},
+%       lbl/.style={font=\scriptsize\itshape, text=gray!70},
+%       arr/.style={-{Latex[length=2mm]}, thick, draw=gray!55}
+%     ]
+
+%     % --- color palette (deliberately distinct from the figure in the chat) ---
+%     \definecolor{steelgray}{RGB}{90,105,120}
+%     \definecolor{frostfill}{RGB}{225,233,238}
+%     \definecolor{petrol}{RGB}{20,95,98}
+%     \definecolor{petrolfill}{RGB}{214,234,233}
+%     \definecolor{indigo}{RGB}{58,56,110}
+%     \definecolor{indigofill}{RGB}{224,222,238}
+%     \definecolor{bordeaux}{RGB}{120,35,45}
+%     \definecolor{bordeauxfill}{RGB}{239,219,221}
+
+%     % --- inputs ---
+%     \node[ioBox] (img) {$o^{\text{img}}_t \in \mathbb{R}^{224\times224\times3}$\\[1pt]\footnotesize RGB, D435i crop-resize};
+%     \node[ioBox, right=of img] (prop) {$o^{\text{prop}}_t \in \mathbb{R}^{36}$\\[1pt]\footnotesize joints, forces, $\alpha$, $a_{t-1}$};
+
+%     % --- visual branch (frozen) ---
+%     \node[frozenBox, below=of img] (dino) {
+%       \textbf{$f_\phi$} -- DINOv3 ConvNeXt-T\\[1pt]
+%     \footnotesize fp16, no\_grad};
+%     \node[frozenBadge] at (dino.north east) {\faSnowflake};
+%     \node[lbl, below=1pt of dino] {no gradient crosses this block};
+
+%     % --- proprio branch (trainable) ---
+%     \node[trainBox, below=of prop] (penc) {
+%       $\mathrm{MLP}_\theta(\mathrm{LayerNorm}(o^{\text{prop}}_t))$\\[1pt]
+%     \footnotesize trainable, ELU};
+
+%     \node[below=6mm of dino, font=\small] (zv) {$z^v_t \in \mathbb{R}^{768}$};
+%     \node[below=6mm of penc, font=\small] (zp) {$z^p_t \in \mathbb{R}^{128}$};
+
+%     % --- fusion ---
+%     \node[fuseBox, below=12mm of $(zv)!0.5!(zp)$] (fuse) {
+%       $h_t = \mathrm{LayerNorm}\big([z^v_t \,\Vert\, z^p_t]\big) \in \mathbb{R}^{896}$\\[1pt]
+%     \footnotesize feature-level history stack, $k \in \{2,4\}$ -- feed-forward, no recurrent state};
+
+%     % --- head (trainable) ---
+%     \node[trainBox, below=10mm of fuse, text width=6.9cm] (head) {
+%       $g_\psi$ -- MLP head $[512,256]$, ELU, dropout $0.1$\\[1pt]
+%     \footnotesize orthogonal init, output gain $0.01$};
+
+%     % --- output ---
+%     \node[outBox, below=10mm of head] (out) {
+%       $\hat a_t = g_\psi(h_t) \in \mathbb{R}^{9}$\\[1pt]
+%     \footnotesize 7 arm joints $+\ \alpha_{\text{fingers}} + \alpha_{\text{thumb}}$};
+
+%     % --- arrows ---
+%     \draw[arr] (img) -- (dino);
+%     \draw[arr] (prop) -- (penc);
+%     \draw[arr] (dino) -- (zv);
+%     \draw[arr] (penc) -- (zp);
+%     \draw[arr] (zv) -- (fuse.north -| zv);
+%     \draw[arr] (zp) -- (fuse.north -| zp);
+%     \draw[arr] (fuse) -- (head);
+%     \draw[arr] (head) -- (out);
+
+%   \end{tikzpicture}
+%   \caption[Student forward pass, DAgger-BC track.]{Forward pass of the DAgger-BC student. The frozen DINOv3 ConvNeXt-T backbone $f_\phi$ (dashed border, snowflake badge, no gradient) and the trainable proprioceptive encoder produce $z^v_t$ and $z^p_t$, fused by late concatenation and LayerNorm into $h_t$; a feed-forward history stack over $k$ frames avoids any recurrent state at deploy. The MLP head $g_\psi$ regresses the $9$-dimensional action directly, with no sampling at inference.}
+%   \label{fig:results-dagger-architecture}
+% \end{figure}
+
+\begin{figure}[htbp]
+  \centering
+
+  \definecolor{steelgray}{RGB}{90,105,120}
+  \definecolor{frostfill}{RGB}{225,233,238}
+  \definecolor{petrol}{RGB}{20,95,98}
+  \definecolor{petrolfill}{RGB}{214,234,233}
+  \definecolor{indigo}{RGB}{58,56,110}
+  \definecolor{indigofill}{RGB}{224,222,238}
+  \definecolor{bordeaux}{RGB}{120,35,45}
+  \definecolor{bordeauxfill}{RGB}{239,219,221}
+
+  \begin{tikzpicture}[
+      font=\small,
+      >={Latex[length=2mm]},
+      node distance=8mm and 28mm,
+      colBox/.style={draw, rounded corners=2pt, align=center, minimum height=1.3cm,
+      text width=4.6cm, thick},
+      inBoxV/.style={colBox, draw=steelgray, fill=frostfill},
+      inBoxP/.style={colBox, draw=petrol, fill=petrolfill},
+      bottleneck/.style={draw, very thick, align=center, minimum width=4.6cm,
+      minimum height=1.1cm, font=\small},
+      bnV/.style={bottleneck, draw=steelgray, fill=frostfill},
+      bnP/.style={bottleneck, draw=petrol, fill=petrolfill},
+      fuseBox/.style={draw, rounded corners=2pt, align=center, minimum height=1.3cm,
+      text width=8.2cm, thick, draw=indigo, fill=indigofill},
+      headBox/.style={draw, rounded corners=2pt, align=center, minimum height=1.3cm,
+      text width=8.2cm, thick, draw=bordeaux, fill=bordeauxfill},
+      outBox/.style={draw, very thick, rounded corners=2pt, align=center,
+      minimum width=5cm, minimum height=1.1cm, draw=bordeaux, fill=bordeauxfill},
+      arr/.style={-{Latex[length=2mm]}, thick, draw=gray!55}
+    ]
+
+    % ============ COLONNA SINISTRA: ramo visivo ============
+    \node[inBoxV] (img)
+    {$o^{\text{img}}_t \in \mathbb{R}^{224\times224\times3}$\\[1pt]
+    \footnotesize RGB, D435i crop-resize};
+
+    % anchor invisibile per il trapezio, alla stessa node distance degli altri box
+    \node[below=of img, inner sep=0pt, minimum height=1.6cm] (dinoC) {};
+
+    % trapezio verticale: base larga in alto (input), base stretta in basso (verso il bottleneck)
+    \draw[very thick, dashed, draw=steelgray, fill=frostfill]
+    ($(dinoC)+(-2.6,0.8)$)  -- ($(dinoC)+(2.6,0.8)$) --
+    ($(dinoC)+(1.3,-0.8)$)  -- ($(dinoC)+(-1.3,-0.8)$) -- cycle;
+
+    \node[align=center, text width=3.6cm] at ($(dinoC)+(0,0.05)$)
+    {\textbf{Encoder} $f_\phi$\\[1pt]
+    \footnotesize DINOv3 ConvNeXt-T\\[1pt]\footnotesize fp16, no\_grad};
+
+    \coordinate (dino) at (dinoC);
+    \coordinate (dinoTop) at ($(dinoC)+(0,0.8)$);
+    \coordinate (dinoBot) at ($(dinoC)+(0,-0.8)$);
+
+    \node[bnV, below=16mm of dino] (zv)
+    {$z^v_t \in \mathbb{R}^{768}$};
+
+    % ============ COLONNA DESTRA: ramo propriocettivo ============
+    \node[inBoxP, right=of img] (prop)
+    {$o^{\text{prop}}_t \in \mathbb{R}^{36}$\\[1pt]
+    \footnotesize joints, forces, $\alpha$, eef, $a_{t-1}$};
+
+    % anchor invisibile per il trapezio, stessa node distance della colonna sinistra
+    \node[below=of prop, inner sep=0pt, minimum height=1.6cm] (pencC) {};
+
+    % trapezio verticale: base larga in alto (input), base stretta in basso (verso il bottleneck)
+    \draw[very thick, draw=petrol, fill=petrolfill]
+    ($(pencC)+(-2.6,0.8)$)  -- ($(pencC)+(2.6,0.8)$) --
+    ($(pencC)+(1.3,-0.8)$)  -- ($(pencC)+(-1.3,-0.8)$) -- cycle;
+
+    \node[align=center, text width=3.6cm] at ($(pencC)+(0,0.05)$)
+    {\textbf{Encoder} $\mathrm{MLP}_\theta$\\[1pt]
+    \footnotesize LayerNorm $\to$ ELU\\[1pt]\footnotesize trainable};
+
+    \coordinate (penc) at (pencC);
+    \coordinate (pencTop) at ($(pencC)+(0,0.8)$);
+    \coordinate (pencBot) at ($(pencC)+(0,-0.8)$);
+
+    \node[bnP, below=16mm of penc] (zp)
+    {$z^p_t \in \mathbb{R}^{128}$};
+
+    % ============ FUSIONE (centrata tra le due colonne) ============
+    \node[fuseBox, below=12mm of $(zv)!0.5!(zp)$] (fuse)
+    {$h_t = \mathrm{LayerNorm}\big([z^v_t \,\Vert\, z^p_t]\big) \in \mathbb{R}^{896}$\\[1pt]
+    \footnotesize feature-level history stack, $k \in \{2,4\}$ -- feed-forward, no recurrent state};
+
+    % ============ HEAD ============
+    \node[headBox, below=10mm of fuse] (head)
+    {$g_\psi$ -- MLP head $[512,256]$, ELU, dropout $0.1$\\[1pt]
+    \footnotesize orthogonal init, output gain $0.01$};
+
+    % ============ OUTPUT ============
+    \node[outBox, below=10mm of head] (out)
+    {$\hat a_t \in \mathbb{R}^{9}$\\[1pt]
+    \footnotesize $7$ arm $+\ \alpha_{\text{fingers}}+\alpha_{\text{thumb}}$};
+
+    % snowflake badge sull'encoder frozen (angolo in alto a destra del trapezio)
+    \begin{scope}[shift={($(dinoC)+(2.15,0.55)$)}, steelgray, very thick]
+      \draw (-0.12,0) -- (0.12,0);
+      \draw (0,-0.12) -- (0,0.12);
+      \draw (-0.09,-0.09) -- (0.09,0.09);
+      \draw (-0.09,0.09) -- (0.09,-0.09);
+      \draw[thin] (0,0) circle (0.2);
+    \end{scope}
+
+    % ============ ARROWS ============
+    \draw[arr] (img) -- (dinoTop);
+    \draw[arr] (prop) -- (pencTop);
+    \draw[arr] (dinoBot) -- (zv);
+    \draw[arr] (pencBot) -- (zp);
+    \draw[arr] (zv.south) |- (fuse.north -| zv);
+    \draw[arr] (zp.south) |- (fuse.north -| zp);
+    \draw[arr] (fuse) -- (head);
+    \draw[arr] (head) -- (out);
+
+  \end{tikzpicture}
+  \caption[Student forward pass, DAgger-BC track.]{Forward pass of the DAgger-BC student. The frozen DINOv3 ConvNeXt-T encoder $f_\phi$ (dashed trapezoid, snowflake badge, no gradient) and the trainable proprioceptive encoder $\mathrm{MLP}_\theta(\mathrm{LayerNorm}(o^{\text{prop}}_t))$ run as two parallel columns, each compressing its input into a latent code ($z^v_t$, $z^p_t$); late concatenation and LayerNorm fuse them into $h_t$, with a feed-forward history stack over $k$ frames and no recurrent state. The head $g_\psi$ regresses the $9$-dimensional action directly, with no sampling at inference.}
+  \label{fig:results-dagger-architecture}
+\end{figure}
+
+\paragraph{Sensor realism and DR.} Following the observation-noise and latency component of VIRAL's domain-randomization scheme (Section~\ref{sec:method-teacher-dr}), two stochastic sensor models are added to the student's observation only, never to the teacher's oracle observation (which would mislabel a past state as the action for a different one): a stochastic RGB frame-hold ($0.6$ refresh probability/step, forced release after $3$ held steps, modeling a $\sim$30\,fps camera sampled by a 50\,Hz policy plus USB/driver jitter) and a one-step stochastic proprioception delay ($0.5$ probability/step, modeling SDK/Modbus latency). This is the only track exposed to both the teacher's own physical DR (kept active, since removing it would move the distribution away from the one the teacher is valid on) and a visual DR layer of its own (dome-light intensity/HDRI/yaw, resampled every $50$ calls to avoid recompiling the Replicator graph every call). Per-asset material randomization and an extrinsics-randomizable camera were implemented but left disabled for the reported run, noted here as an uncovered ablation axis rather than silently omitted.
+
+\paragraph{RSI.} RSI stays active and is pinned rather than annealed, since Isaac Lab's step counter resets on every new process; an explicit offset makes the schedule read as already fully annealed ($85\%$ cold start / $15\%$ seeded) from the first step. Cold-start success is logged separately (\texttt{sr/success\_from\_scratch}), since RSI has no real-robot equivalent.
+
+\paragraph{Training loop.} Table~\ref{tab:results-student-dagger-hparams} lists the hyperparameters. $\alpha=0.5$ follows VIRAL's ablation of this ratio. Learning rate ($3\times10^{-4}$, vs.\ VIRAL's $2\times10^{-4}$) is raised slightly to partially compensate for a much smaller effective batch than VIRAL's $65{,}535$-environment, $64$-GPU regime; the $1024$-environment batch is used without gradient accumulation, which profiling showed gave no throughput/memory benefit at this scale. The $\alpha$-mixing behaviour is added as a runtime patch over RSL-RL's stock \texttt{OnPolicyRunner} distillation mode rather than a framework fork. A safety clamp identical to the one used at evaluation/deploy is applied to whichever action (teacher or student) is actually executed during training -- closing a gap in an earlier version where the clamp was applied only at periodic evaluation.
+
+\begin{table}[htbp]
+  \centering
+  \caption[DAgger-BC training hyperparameters.]{Hyperparameters used for the reported DAgger-BC run, single L40S GPU (48\,GB).}
+  \label{tab:results-student-dagger-hparams}
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    \textbf{Hyperparameter} & \textbf{Value} \\
+    \midrule
+    Parallel environments & $1024$ \\
+    Steps per environment per update & $1$ \\
+    $\alpha$ (teacher-rollout fraction) & $0.5$ \\
+    Optimizer & AdamW \\
+    Learning rate (base) & $3\times10^{-4}$ \\
+    Weight decay & $10^{-2}$ \\
+    Gradient clip (global norm) & $1.0$ \\
+    LR schedule & warmup ($500$ steps) $\rightarrow$ cosine decay \\
+    Precision & fp16 (AMP) \\
+    Planned training budget & $20{,}000$ iterations \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Preflight check.} The exported teacher was sanity-checked inside the student's own environment before any training iteration, since a silently mismatched observation contract can produce actions that are wrong but not obviously so. This flagged a real discrepancy -- teacher action magnitude $\approx 7.06$ at the first reset step -- traced to the $85\%$-frequency cold-start reset pose combined with the pinned RSI schedule, confirmed non-pathological by a separate evaluation ($64/64$ successes on $64$ cold-start episodes), and the threshold was widened rather than the reset distribution changed.
+
+\paragraph{Monitoring.} Logged every metrics window: per-action-dimension regression metrics (rmse, mae, $r^2$, NRMSE, bias, $p_{95}$, Pearson) between student and teacher actions; live per-phase success rate split by student- vs.\ teacher-driven rollout with Wilson confidence intervals; the BC/DAgger loss decomposition and their ratio (a distribution-shift ratio $\gg1$ indicates the student is substantially worse in states its own rollout visits than in states the teacher visits); gradient health; the \texttt{backbone\_health} canary; motion quality and the safety clamp's per-joint violation rate; an out-of-distribution diagnostic (\texttt{ood/no\_reach\_after\_50\_steps}); and a warmup-plus-cosine LR schedule, reattached via the same hook mechanism since RSL-RL's stock Distillation algorithm trains with a fixed LR and no scheduler.
+
+\paragraph{Kill criteria and stopping.} A hard kill aborts if the per-joint hard-limit violation rate exceeds $5\%$; a softer early stop tracks the Wilson lower confidence bound of student-driven success and stops after $5$ consecutive windows with no improvement. Neither mechanism was the reason training ended: it was stopped at iteration $3634$ of the planned $20{,}000$ by exhaustion of the cloud compute budget. The reported checkpoint, \texttt{model\_3600.pt}, is the most recent periodic save before that point, not a checkpoint chosen for convergence -- at $18\%$ of the planned budget, this is a partially-trained policy, and its results should be read accordingly. Resuming this run to the full budget is the most direct future-work item for this track.
+
+% -- offline IL
+
+\subsection{ACT: Offline Imitation Learning}
+\label{sec:results-student-act}
+
+Every run in this section trains and is tuned entirely offline with the LeRobot HuggingFace container on the A100 machine, without further interaction with the teacher or simulator once the dataset is collected. Logging uses Weights\,\&\,Biases as the primary logger (TensorBoard as a local backup via the same \texttt{make\_logger} utility). % since the protobuf conflict with the Isaac Sim system Python that rules out W\&B on the Isaac-Lab-side machines does not exist on this container.
+
+\subsubsection{Rollout Dataset Generation}
+\label{sec:results-student-act-data}
+
+The dataset is generated once by rolling out the frozen, TorchScript-exported teacher (v30/seed$42$) inside the student's own environment, replacing the student policy as the action source during collection. Two choices define this dataset's scope precisely. First, saved actions are the teacher's own $9$-d command (the same DAgger-BC imitates via MSE); saved observations are the student's own $36$-d proprioceptive group plus RGB, not the teacher's $49$-d privileged group -- making a same-input, different-algorithm comparison between the two tracks meaningful. Second, rollouts are collected using the student environment's \emph{training} configuration: the teacher's physical domain randomization (object mass, friction, actuator gains) and dome-light randomization are active during collection. Camera extrinsics randomization is absent -- the corresponding event term broke camera-to-link USD parenting (a silent fallback to the torso link instead of the head-mounted link) and was removed, leaving the camera nominal and fixed throughout collection. The dataset does not inherit the student's own visual augmentation or stochastic sensor realism (frame-hold, proprioception delay), since those apply only within a live rollout. ACT's visual/sensor-noise robustness surface is therefore narrower than DAgger-BC's by construction -- a scope difference any cross-track success-rate comparison should be read together with. %Second, rollouts are collected from the student environment's \emph{evaluation} configuration (nominal camera, no visual/extrinsic randomization), not its training configuration: the dataset inherits the teacher's own physical DR (shared underlying environment) but not the student's visual DR nor its stochastic sensor realism (frame-hold, proprioception delay), since there is no live rollout for either to be injected into. ACT's visual/sensor-noise robustness surface is therefore narrower than DAgger-BC's by construction -- a scope difference any cross-track success-rate comparison should be read together with.
+
+Only episodes meeting the task's success criterion are retained, using the same reward function the teacher was trained and evaluated with. Collection ran until $500$ successful episodes were retained out of $538$ attempted ($\approx 91\%$ raw teacher success under this DR, RSI-disabled configuration). Episodes were written as per-episode \texttt{.npz} with \texttt{metadata.json} inside Isaac Lab, then converted in the A100 container to \texttt{LeRobotDataset v3.0} -- a two-step pipeline dictated by the Python $3.11$/$3.12$ dependency conflict. All $500$ episodes converted without error, at $50$\,fps, seed $42$.
+
+% \subsubsection{Backbone Ablation}
+% \label{sec:results-student-act-backbone}
+
+% Four visual backbones are compared: a jointly fine-tuned ResNet-18 (LeRobot's default), a frozen ResNet-18, the frozen DINOv3 ConvNeXt-Tiny backbone behind a single trainable $1{\times}1$ channel adapter (projecting $768\to512$, backbone verified frozen by a zero-trainable-parameter runtime assertion), and the same frozen DINOv3 backbone with LoRA adapters. Because ResNet-18 was first run at batch $128$ against DINOv3's batch $64$, a confound-control rerun of the DINOv3 variants at batch $128$ was performed before the comparison was treated as decisive.
+
+% \begin{table}[htbp]
+%   \centering
+%   \caption[ACT visual-backbone ablation.]{Backbone ablation, all four candidates at batch size $128$ after the confound-control rerun.}
+%   \label{tab:results-student-act-backbone}
+%   \begin{tabular}{@{}lccc@{}}
+%     \toprule
+%     Backbone & rmse & mae & action-rate RMS \\
+%     \midrule
+%     ResNet-18 (fine-tuned) & $0.259$ & $0.097$ & $0.189$ \\
+%     ResNet-18 (frozen) & $0.284$ & $0.098$ & $0.182$ \\
+%     DINOv3 ConvNeXt-T (frozen) & $0.260$ & $0.095$ & $0.176$ \\
+%     DINOv3 ConvNeXt-T (LoRA) & $0.276$ & $0.098$ & $0.179$ \\
+%     \bottomrule
+%   \end{tabular}
+% \end{table}
+
+% The frozen DINOv3 backbone is selected on the accuracy/smoothness trade-off: statistically tied with ResNet-18 on rmse ($0.260$ vs.\ $0.259$) but visibly smoother (action-rate RMS $0.176$ vs.\ $0.189$), with zero trainable parameters in the visual pathway. The LoRA variant ranks third on both counts once the batch-size confound is controlled for -- its batch-$128$ rmse ($0.276$) is worse than its own batch-$64$ figure ($0.265$), the opposite direction of the frozen backbone's small improvement under the same rerun, suggesting partial adaptation of this backbone is not obviously beneficial here.
+
+% Two engineering bugs were fixed before trusting this comparison. First, the optimizer read \texttt{ACTConfig}'s default learning rate instead of the value sampled per trial, silently zeroing the LR hyperparameter across every sweep (confirmed from checkpoint optimizer state: LR$=10^{-3}$, the framework default, regardless of trial); every candidate was stuck at nrmse$\approx1.0$ before the fix. Second, a ResNet-18-specific instability caused two sweep runs to diverge at the search ceiling ($10^{-3}$); the fix lowered the gradient-clipping threshold from $10.0$ to $1.0$, capped \texttt{optimizer\_lr} at $6\times10^{-4}$ (carried forward to DINOv3 screening), and added a pre-clip gradient finite-ness check alongside the loss-finiteness check, since loss can stay finite for hundreds of steps while the gradient diverges. The suspected mechanism is CVAE KL-branch instability (a high KL weight with an unclamped, diverging log-variance head) compounded by a high learning rate, not confirmed by a dedicated ablation.
+
+\paragraph{Dataset Composition.}
+The final dataset comprises 500 teacher rollouts of fixed length (400 steps), i.e.\ 200k frames. The pixel-wise standard deviation across 60 episodes averages $\bar\sigma\approx10.1$ (0--255 scale) and is concentrated along the arm trajectory (Fig.~\ref{fig:results-dataset-std}), while background and camera viewpoint remain essentially fixed: the visual variability induced by domain randomization is therefore limited ( Chapter~\ref{chap:discussion}). No action dimension is degenerate, but several exhibit heavy tails (Fig.~\ref{fig:results-action-hist}). Both actions and proprioceptive state are standardized per-dimension (z-score, $(x-\mu)/(\sigma+\epsilon)$) by LeRobot's preprocessing pipeline at training time, using statistics computed over this dataset; this is handled transparently by the framework and is not evaluated further here. Fig.~\ref{fig:results-episode-montage} shows a representative episode.
+Camera extrinsics randomization was not active for this collection: the corresponding event term (\texttt{set\_camera}) is present in the student environment's event configuration but disabled, so only the physical domain-randomization terms (object mass, friction, actuator gains) and dome-light randomization were applied. The camera therefore used its nominal, fixed pose throughout. Enabling extrinsics randomization for this rollout pipeline is left as future work.
+% già gestito con z-score normalization Several proprioceptive dimensions (state[7--11]) saturate near their upper bound across the dataset, a detail worth guarding with a small epsilon in any downstream z-score standardization to avoid division by near-zero variance.
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/experiments/visual_diversity_heatmap.png}
+  \caption[Pixel-wise visual diversity across the ACT rollout dataset.]{Pixel-wise standard deviation across 60 sampled episodes' initial frame, quantifying the visual diversity injected by the active physical and lighting domain randomization. Variation concentrates along the arm/manipulated-object region, while background and camera viewpoint remain essentially fixed.}
+  \label{fig:results-dataset-std}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/experiments/action_distributions.png}
+  \caption[Per-dimension raw action distributions.]{Histogram of raw (pre-normalization) teacher action values per dimension (shoulder pitch/roll/yaw, elbow, wrist yaw/roll/pitch, finger and thumb synergy), pooled over $100$ sampled episodes. $y$-axis: frame count per bin. Heavy tails on several arm dimensions (up to $\pm7$, core mass in $[-1,1]$) motivate the per-dimension normalization described in the text.}
+  \label{fig:results-action-hist}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/experiments/episode_trajectory_montage.png}
+  \caption[Representative rollout episode.]{A representative episode from the rollout dataset, sampled at six equally spaced timesteps $t$ across its 400-step length.}
+  \label{fig:results-episode-montage}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/experiments/grasp_release_timeline.png}
+  \caption[Grasp-release force and finger-alpha timeline.]{Summed fingertip contact force across the 5 clamped force channels (each capped at $39.2\,\text{N}$, matching the RH56DFTP's physical \texttt{FORCE\_ACT} register range of $\pm4000\,\text{g}$) and hand actuation (alpha fingers/thumb, bottom) over a representative 400-step episode. The peak around $t\approx30$--$85$ reflects multiple fingertips in simultaneous contact during the grasp, consistent with the task completing within the first $\sim$150 of 400 steps.}
+  \label{fig:results-grasp-timeline}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/experiments/state_distributions.png}
+  \caption[Per-dimension proprioceptive state distributions.]{Histogram of proprioceptive state dimensions 0--11 (of the 36-dimensional \texttt{observation.state}): dimensions 0--6 are the 7 arm joint positions (relative), dimensions 7--11 are 5 of the 6 hand-DOF channels, each normalized to $[0,1]$ via $(q-q_{\text{open}})/(q_{\text{close}}-q_{\text{open}})$. $x$-axis: per-dimension value; $y$-axis: frame count per bin. Dimensions 8--11 saturate near $1.0$, reflecting the hand remaining closed (grasp held) for most of the dataset's frames; dimension 7 is trimodal (peaks near $0$, $0.5$, and $1.0$), consistent with that finger covering a wider range of partially-closed positions across episodes.}
+  \label{fig:results-state-hist}
+\end{figure}
+
+\subsubsection{Backbone Ablation}
+\label{sec:results-student-act-backbone}
+
+Four visual backbones are compared: a jointly fine-tuned ResNet-18 (LeRobot's default), a frozen ResNet-18, the frozen DINOv3 ConvNeXt-Tiny backbone behind a single trainable $1{\times}1$ channel adapter (projecting $768\to512$, backbone verified frozen by a zero-trainable-parameter runtime assertion), and the same frozen DINOv3 backbone with LoRA adapters. Because ResNet-18 was first run at batch $128$ against DINOv3's batch $64$, a confound-control rerun of the DINOv3 variants at batch $128$ was performed before the comparison was treated as decisive.
+
+\begin{figure}[htbp]
+  \centering
+  \definecolor{steelgray}{RGB}{90,105,120}
+  \definecolor{frostfill}{RGB}{225,233,238}
+  \definecolor{petrol}{RGB}{20,95,98}
+  \definecolor{petrolfill}{RGB}{214,234,233}
+  \definecolor{indigo}{RGB}{58,56,110}
+  \definecolor{indigofill}{RGB}{224,222,238}
+  \definecolor{bordeaux}{RGB}{120,35,45}
+  \definecolor{bordeauxfill}{RGB}{239,219,221}
+  \definecolor{amber}{RGB}{150,100,20}
+  \definecolor{amberfill}{RGB}{245,232,210}
+
+  \begin{tikzpicture}[
+      font=\small,
+      >={Latex[length=2mm]},
+      node distance=7mm and 10mm,
+      ioBox/.style={draw, rounded corners=2pt, align=center, minimum height=1.0cm,
+      text width=3.2cm, thick},
+      inBoxV/.style={ioBox, draw=steelgray, fill=frostfill},
+      inBoxP/.style={ioBox, draw=petrol, fill=petrolfill},
+      backboneBox/.style={draw, very thick, dashed, rounded corners=2pt, align=center,
+      minimum height=1.3cm, text width=4.6cm, draw=steelgray, fill=frostfill},
+      projBox/.style={draw, rounded corners=2pt, align=center, minimum height=1.0cm,
+      text width=3.2cm, thick, draw=petrol, fill=petrolfill},
+      cvaeBox/.style={draw, dashed, rounded corners=2pt, align=center, minimum height=1.6cm,
+      text width=3.4cm, thick, draw=amber, fill=amberfill},
+      fuseBox/.style={draw, rounded corners=2pt, align=center, minimum height=1.1cm,
+      text width=8.4cm, thick, draw=indigo, fill=indigofill},
+      decBox/.style={draw, rounded corners=2pt, align=center, minimum height=1.1cm,
+      text width=8.4cm, thick, draw=indigo, fill=indigofill},
+      outBox/.style={draw, very thick, rounded corners=2pt, align=center,
+      minimum width=5cm, minimum height=1.0cm, draw=bordeaux, fill=bordeauxfill},
+      arr/.style={-{Latex[length=2mm]}, thick, draw=gray!55}
+    ]
+
+    % --- inputs ---
+    \node[inBoxV] (img) {$I_t \in \mathbb{R}^{224\times224\times3}$};
+    \node[inBoxP, right=28mm of img] (prop) {$q_t$ \footnotesize(proprioception)};
+
+    % --- vision backbone (agnostic) ---
+    \node[backboneBox, below=of img] (backbone)
+    {Vision Backbone $f_\phi$\\\footnotesize ResNet-18 or DINOv3 ConvNeXt-T\\\footnotesize (see caption)};
+
+    % --- proprio projection ---
+    \node[projBox, below=of prop] (projq) {Linear proj.};
+
+    \node[below=6mm of backbone, font=\scriptsize] (zv) {visual tokens};
+    \node[below=6mm of projq, font=\scriptsize] (zq) {proprio token};
+
+    % --- CVAE encoder branch (training only) ---
+    \node[cvaeBox, right=16mm of zq] (cvae)
+    {CVAE Encoder\\\footnotesize(training only)\\[2pt]
+      \footnotesize $a_{t:t+k}, q_t, \texttt{[CLS]}$\\\footnotesize $\to (\mu_z,\log\sigma_z^2) \to z$\\[2pt]
+    \footnotesize discarded at inference\\\footnotesize ($z\gets 0$)};
+
+    % --- fusion transformer encoder ---
+    \node[fuseBox, below=12mm of $(zv)!0.5!(zq)$] (enc)
+    {Transformer Encoder\\\footnotesize self-attention fusion of visual tokens + proprio token};
+
+    % --- decoder ---
+    \node[decBox, below=8mm of enc] (dec)
+    {Transformer Decoder (DETR-style)\\\footnotesize $k$ learned positional queries cross-attend to
+    [encoder output $\,\Vert\,$ linear proj.\ of $z$]};
+
+    % --- output ---
+    \node[outBox, below=8mm of dec] (out) {$\hat a_{t:t+k} \in \mathbb{R}^{k\times 9}$};
+
+    % --- arrows ---
+    \draw[arr] (img) -- (backbone);
+    \draw[arr] (prop) -- (projq);
+    \draw[arr] (backbone) -- (zv);
+    \draw[arr] (projq) -- (zq);
+    \draw[arr] (zv.south) |- (enc.north -| zv);
+    \draw[arr] (zq.south) |- (enc.north -| zq);
+    \draw[arr] (cvae.south) |- (dec.east);
+    \draw[arr] (enc) -- (dec);
+    \draw[arr] (dec) -- (out);
+
+  \end{tikzpicture}
+  \caption[ACT architecture workflow, backbone-agnostic.]{End-to-end ACT workflow as implemented in this thesis (cf.\ Zhao et al.'s own architecture detail, Figure~\ref{fig:method-act}). The vision backbone $f_\phi$ is one of two variants compared in this ablation: a ResNet-18 (fine-tuned or frozen, flattened conv.\ feature map as tokens) or the frozen DINOv3 ConvNeXt-T behind a trainable $1{\times}1$ channel adapter ($768\to512$) or LoRA adapters -- both feeding the same downstream transformer encoder/decoder unchanged. The CVAE encoder branch (dashed, amber) runs only at training time and is discarded at inference ($z\gets0$), as in Figure~\ref{fig:method-act}.}
+  \label{fig:results-act-arch}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption[ACT visual-backbone ablation.]{Backbone ablation, all four candidates at batch size $128$ after the confound-control rerun.}
+  \label{tab:results-student-act-backbone}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    \textbf{Backbone} & \textbf{NRMSE$_{\text{mean}}$} & \textbf{MAE} & \textbf{action-rate RMS} \\
+    \midrule
+    ResNet-18 (fine-tuned) & $0.259$ & $0.097$ & $0.189$ \\
+    ResNet-18 (frozen) & $0.284$ & $0.098$ & $0.182$ \\
+    DINOv3 ConvNeXt-T (frozen) & $0.260$ & $0.095$ & $0.176$ \\
+    DINOv3 ConvNeXt-T (LoRA) & $0.276$ & $0.098$ & $0.179$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The frozen DINOv3 backbone is selected on the accuracy/smoothness trade-off: statistically tied with ResNet-18 on NRMSE$_{\text{mean}}$ ($0.260$ vs.\ $0.259$) but visibly smoother (action-rate RMS $0.176$ vs.\ $0.189$), with zero trainable parameters in the visual pathway. The LoRA variant ranks third on both counts once the batch-size confound is controlled for -- its batch-$128$ NRMSE$_{\text{mean}}$ ($0.276$) is worse than its own batch-$64$ figure ($0.265$), the opposite direction of the frozen backbone's small improvement under the same rerun, suggesting partial adaptation of this backbone is not obviously beneficial here.
+
+\subsubsection{Chunk-Size Screening}
+\label{sec:results-student-act-chunksize}
+
+With the DINOv3 backbone fixed, action-chunk size $k$ is compared across three literature-motivated candidates -- LeRobot's default ($100$) and $20$/$10$, closer to values reported for dexterous, non-parallel-gripper manipulation~\cite{sernf} than for a parallel-gripper pick task. Within each candidate, remaining hyperparameters were searched with a $10$-trial Optuna study (learning-rate ceiling $6\times10^{-4}$). This screening stage used a more aggressive augmentation than later phases.
+
+\begin{table}[htbp]
+  \centering
+  \caption[ACT action-chunk-size screening.]{Validation NRMSE for the three chunk-size candidates, backbone and other hyperparameters held fixed.}
+  \label{tab:results-student-act-chunksize}
+  \begin{tabular}{@{}lc@{}}
+    \toprule
+    \textbf{Chunk size} $k$ & \textbf{NRMSE$_{\text{mean}}$} \\
+    \midrule
+    $100$ (framework default) & $0.4226$ \\
+    $20$ & $0.2403$ \\
+    $10$ & $0.1874$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+As shown in Table~\ref{tab:results-student-act-chunksize}, $k=10$ wins clearly, consistent with the dexterous-manipulation literature rather than the framework's own default, tuned for longer-horizon, lower-frequency tasks. Every later run fixes $k=10$. A posterior-collapse symptom is already visible here across all three chunk sizes and confirmed not an annealing-schedule artefact (verified to ramp correctly), motivating the KL weight as its own dedicated ablation axis.
+
+\subsubsection{KL-Weight and Posterior-Collapse Ablation}
+\label{sec:results-student-act-kl}
+
+% An $18$-trial Optuna study (TPE, $3000$ steps/trial) searches the CVAE's KL weight and annealing fraction, other hyperparameters fixed at chunk-size-10's best values. $11$ of $18$ trials reach the end with a non-zero \texttt{active\_units\_frac}; the best is $\text{kl\_weight}=0.0101$, $\text{kl\_anneal\_frac}=0.520$, $\texttt{active\_units\_frac}=0.094$, $\texttt{val/reg/nrmse\_mean}=0.1981$. The trials locate a fairly sharp boundary: the highest weight still non-collapsed is $0.01723$, the lowest already fully collapsed is $0.02666$ -- motivating Phase~3's search space to stay below that boundary. Figure~\ref{fig:results-kl-vae-diag} shows the per-trial VAE diagnostics underlying this picture.
+An $18$-trial Optuna study (TPE, $3000$ steps/trial) searches the CVAE's KL weight and annealing fraction, other hyperparameters fixed at chunk-size-10's best values. $11$ of $18$ trials reach the end with a non-zero \texttt{active\_units\_frac}; the best is $\text{kl\_weight}=0.0101$, $\text{kl\_anneal\_frac}=0.520$, $\texttt{active\_units\_frac}=0.094$, $\texttt{val/reg/nrmse\_mean}=0.1981$. Selection is multi-objective (maximize \texttt{active\_units\_frac}, minimize NRMSE): some trials reach a higher active-unit fraction but at a worse NRMSE, and are not selected, since an accurate action reconstruction is the goal, not merely a less-collapsed latent. The trials locate a fairly sharp boundary: the highest weight still non-collapsed is $0.01723$, the lowest already fully collapsed is $0.02666$ -- motivating Phase~3's search space to stay below that boundary.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/experiments/kl_trials_vae_diagnostics.png}
+  \caption[VAE diagnostics across KL-ablation trials.]{Per-trial VAE diagnostics (\texttt{mu\_norm\_mean}, \texttt{logvar\_std}, \texttt{logvar\_mean}, \texttt{kld\_per\_dim\_mean/max}, \texttt{active\_units\_frac}) over the KL-weight study. Most trials collapse \texttt{active\_units\_frac} to $0$ within the first $\sim\!1$k steps; \texttt{kl\_trial009} (orange) remains non-collapsed by step $3$k.}
+  \label{fig:results-kl-vae-diag}
+\end{figure}
+
+\subsubsection{Final Refinement and Model Selection}
+\label{sec:results-student-act-final}
+
+A restricted, $15$-trial Optuna study refines KL weight ($\in[10^{-3}, 2\times10^{-2}]$) and annealing fraction ($\in[0.1,0.9]$), with a trial reaching \texttt{active\_units\_frac}$=0$ pruned outright regardless of NRMSE. The best surviving trial ($\text{kl\_weight}=0.01655$, $\text{kl\_anneal\_frac}=0.243$, \texttt{val/reg/NRMSE\_mean}$=0.1925$) carries forward Phase~2's fixed hyperparameters (Table~\ref{tab:results-student-act-hparams}) into the $40{,}000$-step final retrain.
+
+\begin{table}[htbp]
+  \centering
+  \caption[Fixed hyperparameters carried into Phase 3.]{Hyperparameters fixed from Phase~2's best configuration.}
+  \label{tab:results-student-act-hparams}
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    \textbf{Hyperparameter} & \textbf{Value} \\
+    \midrule
+    Batch size & $128$ \\
+    Chunk size / executed steps & $10 / 10$ \\
+    Dropout & $\approx 0.0293$ \\
+    Learning rate (AdamW) & $\approx 2.74\times10^{-4}$ \\
+    Weight decay & $\approx 1.65\times10^{-5}$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The retrain (planned $40{,}000$ steps, early-stops at $12{,}000$) is a regression from Phase~2 at face value (best NRMSE $0.1933$ vs.\ $0.1874$), with \texttt{active\_units\_frac} decaying from near $1.0$ to $0.0$ by step $12{,}000$ (Figure~\ref{fig:results-final-retrain-collapse}): the restricted KL weight delays collapse rather than preventing it, left as future work (e.g.\ free bits). The aggregate validation NRMSE plateaus without rebound (Figure~\ref{fig:results-final-retrain-curves}), but per-dimension curves (Figure~\ref{fig:results-nRMSE-per-dim-time}) show a more localized picture: \texttt{wrist\_pitch} and \texttt{wrist\_roll} reach their minimum around step $6$k--$8$k and drift back up afterward, while the remaining seven dimensions plateau flat -- a localized overfitting signal the aggregate metric alone does not surface.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/experiments/final_retrain_loss_nrmse.png}
+  \caption[Final retrain: validation NRMSE.]{Validation \texttt{nrmse\_mean} over the final retrain, early-stopped at step $12{,}000$ of the planned $40{,}000$. The reported checkpoint (step $7000$) is selected on this metric before the later re-onset of posterior collapse (Figure~\ref{fig:results-final-retrain-collapse}).}
+  \label{fig:results-final-retrain-curves}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/experiments/final_retrain_nrmse_per_dim_time.png}
+  \caption[Final retrain: per-dimension validation NRMSE over time.]{\texttt{val/reg/nrmse\_per\_dim} for all nine action dimensions over the final retrain. \texttt{wrist\_pitch} and \texttt{wrist\_roll} drift upward after step $\sim\!7$k while the remaining dimensions stay flat, a localized overfitting signal masked by the aggregate \texttt{nrmse\_mean} of Figure~\ref{fig:results-final-retrain-curves}.}
+  \label{fig:results-nrmse-per-dim-time}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/experiments/final_retrain_active_units_frac.png}
+  \caption[Final retrain: posterior-collapse onset.]{\texttt{vae/active\_units\_frac} over the final retrain, decaying from near $1.0$ to $0.0$ by step $12{,}000$: the restricted KL-weight range (Section~\ref{sec:results-student-act-kl}) delays collapse relative to Phase~2's wider range but does not prevent it.}
+  \label{fig:results-final-retrain-collapse}
+\end{figure}
+
+Absolute NRMSE figures up to this point are inflated by an input-normalization mismatch -- the visual input was normalized to this dataset's own rollout-frame statistics rather than the ImageNet statistics the frozen DINOv3 backbone's pretraining contract expects. This affected every run identically, so the relative rankings above (backbone, chunk size, KL weight) are unaffected, but absolute NRMSE is not comparable across the change. Correcting it and repeating the final retrain once, all other settings identical, gives the offline test metrics of Table~\ref{tab:results-student-act-normfix} (a $50$-episode held-out split, fixed seed $42$, never passed to training). The posterior-collapse diagnostic remains low (\texttt{active\_units\_frac}$=0.0312$) but not identically zero, confirming this is a failure mode independent of normalization: fixing the input distribution improves regression accuracy but does not by itself resolve how much of the latent variable the encoder uses.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Offline test-set and motion metrics evaluated using the EMA
+  weights of the selected checkpoint at step 7k.}
+  \label{tab:results-student-act-normfix}
+  \begin{tabular}{lc}
+    \toprule
+    \textbf{Metric} & \textbf{Value} \\
+    \midrule
+    NRMSE$_{\mathrm{mean}}$ & --- \\
+    NRMSE (worst) & 0.2088 \\
+    $R^2$ (mean) & 0.9813 \\
+    Active units fraction & 0.0312 \\
+    KL divergence per dimension & 0.0016 \\
+    Action-rate RMS & 0.2886 \\
+    Action-acceleration RMS & 0.0868 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/experiments/nrmse_per_dim_test_ci.png}
+  \caption[Per-dimension test-set NRMSE, corrected checkpoint.]{Per-action-dimension NRMSE on the held-out test split (Table~\ref{tab:results-student-act-normfix}), with $95\%$ bootstrap confidence intervals ($n_{\text{boot}}=200$), evaluated with the checkpoint's EMA weights.}
+  \label{fig:results-nrmse-per-dim}
+\end{figure}
+
+Figure~\ref{fig:results-nrmse-per-dim} breaks this down by action dimension.
+
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/experiments/final_retrain_imagenetnorm_loss_nrmse.png}
+  \caption[Final retrain: training/validation loss and model-selection metric.]{Left: training loss (raw and EMA-smoothed for readability), validation loss, and EMA-weighted validation loss over the final retrain with corrected ImageNet normalization; both validation curves track the training loss and plateau without divergence. Right: the EMA validation \texttt{nrmse\_mean} used for model selection, reaching its minimum ($0.1962$) at step $7000$ before flattening. The vertical marker indicates the reported checkpoint (step $7000$, EMA weights, Table~\ref{tab:results-student-act-normfix}).}
+  \label{fig:results-final-retrain-imagenetnorm-curves}
+\end{figure}
+
+Figure~\ref{fig:results-final-retrain-imagenetnorm-curves} shows the corresponding training curves: both the raw and EMA-weighted validation loss track the training loss without divergence, and the EMA validation NRMSE used for model selection reaches its minimum at the reported checkpoint (step $7000$) before flattening.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.75\linewidth]{figures/experiments/final_retrain_imagenetnorm_active_units_frac.png}
+  \caption[Final retrain (corrected): posterior-collapse onset.]{\texttt{vae/active\_units\_frac} over the final retrain with corrected ImageNet normalization. At the reported checkpoint (step $7000$) the diagnostic is already low ($0.094$) and collapses toward zero shortly after, consistent with \texttt{test/vae/active\_units\_frac}$=0.0312$ measured on the held-out test split (Table~\ref{tab:results-student-act-normfix}): posterior collapse recurs independently of the normalization fix.}
+  \label{fig:results-final-retrain-imagenetnorm-collapse}
+\end{figure}
+
+Figure~\ref{fig:results-final-retrain-imagenetnorm-collapse} shows the corresponding posterior-collapse diagnostic, confirming the failure mode as independent of the normalization fix.
+
+Evaluation throughout this track uses the checkpoint's EMA weights (applied only in final retrains, not sweep trials). The checkpoint reported as the final ACT model is step $7000$ of the corrected retrain (\texttt{checkpoint\_best.pt}, selected on validation NRMSE before the later re-onset of posterior collapse).
+
+% \subsubsection{Closed-Loop Evaluation}
+% \label{sec:results-student-act-closedloop}
+
+% The final checkpoint is evaluated closed-loop under the same protocol used throughout this chapter: $320$ episodes/seed, $3$ seeds, $960$ episodes total, per-phase success gated by the same reward functions used for the teacher and DAgger-BC.
+
+% \begin{table}[htbp]
+%   \centering
+%   \caption[Cross-track comparison, teacher and both student checkpoints.]{Per-phase success rate, motion-quality and cycle-time metrics for the teacher ($\pi_T$), the DAgger-BC student ($\pi_{S,\mathrm{DAgBC}}$, \texttt{model\_3600.pt}) and the ACT student ($\pi_{S,\mathrm{ACT}}$, ImageNet-fix checkpoint). The three checkpoints are evaluated under different protocols and training budgets (notes below); this table juxtaposes their results for reference and does \emph{not} rank one against another.}
+%   \label{tab:results-crosstrack-summary}
+%   \begin{tabular}{@{}lccc@{}}
+%     \toprule
+%     \textbf{Metric} & \textbf{$\pi_T$} & \textbf{$\pi_{S,\mathrm{DAgBC}}$} & \textbf{$\pi_{S,\mathrm{ACT}}$} \\
+%     \midrule
+%     reach / near              & --\textsuperscript{a}     & $1.000$ & $1.000$ \\
+%     touch                     & --\textsuperscript{a}     & $0.767$ & $1.000$ \\
+%     grasp / thumb-grasp       & --\textsuperscript{a}     & $0.311$ & $1.000$ \\
+%     lift                      & --\textsuperscript{a}     & $0.000$ & $0.986 \pm 0.006$ \\
+%     release                   & --\textsuperscript{a}     & $0.000$ & $0.983 \pm 0.006$ \\
+%     success                   & $0.971 \pm 0.010$\textsuperscript{b} & $0.000$\textsuperscript{c} & $0.968 \pm 0.012$ \\
+%     \midrule
+%     Action-rate RMS           & --\textsuperscript{d}     & $0.508$ & $0.289$\textsuperscript{e} \\
+%     Action-accel.\ RMS        & --\textsuperscript{d}     & $0.663$ & $0.087$\textsuperscript{e} \\
+%     Jerk RMS, arm (rad/s$^3$) & $1164 \pm 11$              & $851$   & --\textsuperscript{e} \\
+%     Jerk RMS, hand (rad/s$^3$)& $977 \pm 5$                & $621$   & --\textsuperscript{e} \\
+%     Cycle time (s)            & $1.895$                    & n.d.\textsuperscript{f} & n.d.\textsuperscript{f} \\
+%     \bottomrule
+%   \end{tabular}
+
+%   \vspace{0.3em}
+%   \raggedright\footnotesize
+%   \textsuperscript{a}Not tabulated for the teacher (monitored only via TensorBoard curves during training, Figure~\ref{fig:results-teacher-curves}).\\
+%   \textsuperscript{b}Teacher: scenario C$_{v2}$, $5$ seeds $\times 320$ episodes; students: closed-loop protocol, $3$ seeds $\times 320$ episodes -- reported side by side for reference, not a matched comparison.\\
+%   \textsuperscript{c}Checkpoint at $18\%$ of planned budget, stopped by cloud-compute exhaustion, not convergence; reflects that checkpoint's training budget, not the DAgger-BC algorithm in general.\\
+%   \textsuperscript{d}Not logged for the teacher pipeline (jerk RMS only).\\
+%   \textsuperscript{e}ACT figures are from the offline held-out test replay, not the closed-loop rollout; not directly comparable to the teacher/DAgger-BC rows.\\
+%   \textsuperscript{f}Undefined: no DAgger-BC episode reaches \texttt{release}; not computed for the ACT closed-loop rollout in this thesis.
+% \end{table}
+
+% The ImageNet-normalization fix improves the ACT checkpoint on the second half of the task specifically -- lift, release and overall success each move up by roughly $3$ points -- consistent with the frozen backbone now receiving input in its pretrained distribution rather than one shifted by this dataset's narrower rollout statistics. The grasp-to-lift transition, flagged as the weakest link before the fix, is narrowed but not eliminated: the largest single per-phase drop remains between \texttt{grasp} ($1.000$) and \texttt{lift} ($0.986$). The per-joint hard-limit violation rate remains $0$ in both versions (from the always-active safety clamp on the closed-loop rollout, not from a separate offline check on raw ACT predictions, which was never activated for this thesis). The posterior-collapse diagnostic is unaffected by the fix in either direction, supporting treating the normalization issue and the posterior-collapse behaviour as two independent findings rather than one masking the other.
+
+\subsubsection{Closed-Loop Evaluation}
+\label{sec:results-student-act-closedloop}
+
+The final checkpoint -- the ImageNet-normalization-fix retrain, step $7000$, EMA weights -- is evaluated closed-loop under the same protocol used throughout this chapter: $320$ episodes/seed, $3$ seeds, $960$ episodes total, per-phase success gated by the same reward functions used for the teacher and DAgger-BC.
+
+\begin{table}[htbp]
+  \centering
+  \caption[Cross-track comparison, teacher and both student checkpoints.]{Per-phase success rate, motion-quality and cycle-time metrics for the teacher ($\pi_T$), the DAgger-BC student ($\pi_{S,\mathrm{DAgBC}}$, \texttt{model\_3600.pt}) and the ACT student ($\pi_{S,\mathrm{ACT}}$, ImageNet-fix checkpoint). The three checkpoints are evaluated under different protocols and training budgets (notes below); this table juxtaposes their results for reference and does \emph{not} rank one against another.}
+  \label{tab:results-crosstrack-summary}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    \textbf{Metric} & \textbf{$\pi_T$} & \textbf{$\pi_{S,\mathrm{DAgBC}}$} & \textbf{$\pi_{S,\mathrm{ACT}}$} \\
+    \midrule
+    reach / near              & --\textsuperscript{a}     & $1.000$ & $1.000$ \\
+    touch                     & --\textsuperscript{a}     & $0.767$ & $1.000$ \\
+    grasp / thumb-grasp       & --\textsuperscript{a}     & $0.311$ & $1.000$ \\
+    lift                      & --\textsuperscript{a}     & $0.000$ & $0.986 \pm 0.006$ \\
+    release                   & --\textsuperscript{a}     & $0.000$ & $0.983 \pm 0.006$ \\
+    success                   & $0.971 \pm 0.010$\textsuperscript{b} & $0.000$\textsuperscript{c} & $0.968 \pm 0.012$ \\
+    \midrule
+    Action-rate RMS           & --\textsuperscript{d}     & $0.508$ & $0.289$\textsuperscript{e} \\
+    Action-accel.\ RMS        & --\textsuperscript{d}     & $0.663$ & $0.087$\textsuperscript{e} \\
+    Jerk RMS, arm (rad/s$^3$) & $1164 \pm 11$              & $851$   & --\textsuperscript{e} \\
+    Jerk RMS, hand (rad/s$^3$)& $977 \pm 5$                & $621$   & --\textsuperscript{e} \\
+    Cycle time (s)            & $1.895$                    & n.d.\textsuperscript{f} & n.d.\textsuperscript{f} \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.3em}
+  \raggedright\footnotesize
+  \textsuperscript{a}Not tabulated for the teacher (monitored only via TensorBoard curves during training, Figures~\ref{fig:results-teacher-curves-v30}--\ref{fig:results-teacher-curves-v31-b}).\\
+  \textsuperscript{b}Teacher: scenario C$_{v2}$, $5$ seeds $\times 320$ episodes; students: closed-loop protocol, $3$ seeds $\times 320$ episodes -- reported side by side for reference, not a matched comparison.\\
+  \textsuperscript{c}Checkpoint at $18\%$ of planned budget, stopped by cloud-compute exhaustion, not convergence; reflects that checkpoint's training budget, not the DAgger-BC algorithm in general.\\
+  \textsuperscript{d}Not logged for the teacher pipeline (jerk RMS only).\\
+  \textsuperscript{e}ACT figures are from the offline test replay set, not the closed-loop rollout; not directly comparable to the teacher/DAgger-BC rows.\\
+  \textsuperscript{f}Undefined: no DAgger-BC episode reaches \texttt{release}; not computed for the ACT closed-loop rollout in this thesis.
+\end{table}
+
+The ImageNet-normalization fix improves the ACT checkpoint on the second half of the task specifically -- lift, release and overall success each move up by roughly $3$ points -- consistent with the frozen backbone now receiving input in its pretrained distribution rather than one shifted by this dataset's narrower rollout statistics. The per-phase breakdown (Figure~\ref{fig:results-act-sr-phase}) shows reach, touch and grasp saturating at $1.000$, with the largest consecutive drops at release-to-place ($0.983\to0.968$) and grasp-to-lift ($1.000\to0.986$) -- both narrowed relative to the pre-fix bottleneck, not eliminated. The success gate is a conjunction of four conditions (position, resting height, zero contact, settling velocity, Equation~\eqref{eq:metrics-success-gate}), so the early-phase $1.000$ reflects passing all of them across $960$ episodes and $3$ seeds, not a lenient criterion, and the low cross-seed std ($0.006$--$0.012$) rules out a single favorable seed. This remains an in-distribution evaluation relative to the configured domain randomization, not a test outside that range. The per-joint hard-limit violation rate stays $0$ in both versions, and the posterior-collapse diagnostic is unaffected by the fix in either direction, supporting the normalization issue and posterior collapse as independent findings.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.75\linewidth]{figures/experiments/sr_per_phase_2.png}
+  \caption[ACT closed-loop success rate per phase.]{Per-phase success rate of the ACT student, averaged over $3$ seeds ($320$ episodes/seed). The highlighted bar marks the phase preceding the largest consecutive drop (grasp$\to$lift, $1.000\to0.986$); the highlighted phase itself reaches $1.000$.}
+  \label{fig:results-act-sr-phase}
+\end{figure}
+
+% -------------------------------------------------------
+\section{Sim-to-Sim and Sim-to-Real Transfer}
+\label{sec:sts-str-deploy}
+
+\subsection{Sim-to-Sim Validation (Isaac$\to$MuJoCo)}
+\label{subsec:transfer-sim2sim}
+
+Following the official Unitree G1 workflow (\texttt{Train}$\to$\texttt{Play}$\to$\texttt{Sim2Sim}$\to$\texttt{Sim2Real}, adopted here as a non-mandatory infrastructural gate rather than the locomotion pipeline it primarily targets), the DAgger-BC student (\texttt{model\_3600.pt}) was deployed unmodified in MuJoCo, a physics backend independent of PhysX. The goal is strictly infrastructural: expose silent wiring bugs (joint ordering, action scaling, observation assembly) invisible to a same-simulator evaluation, and characterize motion quality on an independent physics implementation before real-hardware deployment. Grasp-outcome fidelity was not part of the sim-to-sim validation protocol used here; behavioral task performance was validated separately in Isaac Lab.
+The MuJoCo scene was rebuilt from the G1+Inspire URDF with PD gains matched to the IsaacLab actuator configuration; the physics loop runs at $500$\,Hz (implicit integrator, for stability at the waist's high stiffness), the policy is queried every $10$ physics steps ($50$\,Hz control, matching training) -- the same $500$\,Hz period used by the G1's own low-level motor control loop~\cite{unitreeSDK2}. No wall-clock pacing is applied, so trajectories are deterministic regardless of inference time. Three $8$\,s rollouts (nominal object pose, and $\pm3$\,cm perturbed) were executed. This evaluation also served as the practical checkpoint for the deployment bridge's I/O wiring: cross-checking against the exported IsaacLab/AGILE I/O descriptor surfaced a wrist-joint ordering mismatch (roll/pitch/yaw permuted) undetected by the earlier qualitative smoke test, since it produces no NaN or instability, only wrist motion along the wrong axes. The bridge was corrected before the runs reported below.
+
+
+\begin{table}[htbp]
+  \centering
+  \caption[Sim-to-sim motion-quality metrics.]{Motion-quality metrics from the MuJoCo sim-to-sim rollout of \texttt{model\_3600.pt} (3 episodes, 400 control decisions / 8\,s each). Jerk is noise-sensitive (double finite-differencing of a 50\,Hz log) and reported as an internal consistency check across episodes only.}
+  \label{tab:sim2sim-motion}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    \textbf{Metric} & \textbf{Mean} & \textbf{Worst episode} \\
+    \midrule
+    Arm joint velocity, max (rad/s)          & 0.838   & 0.850   \\
+    Arm joint velocity, RMS (rad/s)          & 0.162   & 0.166   \\
+    Joint acceleration, RMS (rad/s\(^2\))    & 1.77    & 1.89    \\
+    Joint jerk, RMS (rad/s\(^3\))            & 107     & 118     \\
+    Action saturation fraction (\(|a|>1\))   & 41.0\%  & 44.4\%  \\
+    Joint-limit violation fraction           & 1.1\%   & 3.3\%   \\
+    Min limit margin (elbow, frac.\ of range)& 3.5\%   & \(-0.2\%\) \\
+    Qvel high-frequency (\(>\)10\,Hz) energy & 2.7\%   & 3.3\%   \\
+    EEF--object distance, minimum (m)        & 0.167   & 0.178   \\
+    EEF speed, max (m/s)                     & 0.364   & 0.365   \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+No NaN/Inf occurred over 1200 control decisions across the three rollouts; velocities and accelerations stay in a physically unremarkable range (max arm velocity $<0.85$\,rad/s, well under the legs' rated $\sim$2.9\,rad/s), and high-frequency spectral energy stays $\le3.3\%$, indicating no actuator chattering. Together these confirm the infrastructural gate: the corrected wiring produces a stable, non-oscillatory loop on an independent physics engine.
+
+The gate also honestly surfaces the checkpoint's early stopping. The elbow briefly exceeds its limit margin in one episode (0.005\,rad, within the solver's soft-constraint tolerance); action saturation is 41--44\%; the end-effector approaches the object to within 15--18\,cm mid-episode but drifts back to 19--21\,cm by the end rather than holding a stable pregrasp approach; the finger synergy plateaus between $0.42$ and $0.71$ without full closure, while the thumb synergy saturates to $1.0$ within the first second. None of this is attributable to the sim-to-sim transfer itself (the same checkpoint's cold-start Isaac Lab behavior is comparably incomplete) and is consistent with a run halted at iteration $3600$ of $20{,}000$. %Object lift/displacement metrics are not reported: the object body was found welded to the world in the MuJoCo scene, a side-effect of the URDF-to-MJCF export pipeline, so grasp/lift fidelity -- as stated above, never in scope for this gate -- could not be measured here either.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.75\linewidth]{figures/experiments/scena_mujoco.png}
+  \caption[MuJoCo sim-to-sim scene.]{The rebuilt G1+Inspire scene in MuJoCo, used for the sim-to-sim rollout of \texttt{model\_3600.pt}.}
+  \label{fig:results-mujoco-scene}
+\end{figure}
+
+\subsection{System Identification for Sim-to-Real Transfer}
+\label{sec:results-sysid}
+
+\subsubsection{Inspire RH56DFTP Hand Calibration}
+\label{sec:results-hand-calib}
+
+Before any system-identification run, a hardware calibration ensures the SDK registers reflect the physical hand state, following the manufacturer specification~\cite{inspireManual} and \texttt{inspire\_hand\_ws}~\cite{inspireWS}: (i) force-sensor zeroing via \texttt{GESTURE\_FORCE\_CLB} with the palm open and no contact; (ii) range-of-motion verification, confirming the $[0,1000]$ normalized-angle range maps correctly to each DoF's physical range; (iii) persistent storage of the validated parameters to Flash; (iv) a driver-level check that the DDS topics publish correctly before any rollout.
+
+\subsubsection{CMA-ES System Identification}
+\label{sec:results-cmaes}
+
+The optimization searches per-joint stiffness $K_{p,j}$ and damping $K_{d,j}$ for all $J=6$ finger joints (Table~\ref{tab:cmaes_params}; \texttt{armature} held fixed), using \texttt{pycma}, population $\lambda=16$, initial step-size $\sigma^{(0)}=0.3$, mean initialized at the bounds' midpoint.
+
+\begin{table}[h]
+  \centering
+  \caption[CMA-ES search bounds for Inspire RH56DFTP system identification.]{CMA-ES search bounds. The initial mean $\mathbf{m}^{(0)}$ is the midpoint of each interval.}
+  \label{tab:cmaes_params}
+  \begin{tabular}{llcc}
+    \toprule
+    \textbf{Parameter} & \textbf{Symbol} & \textbf{Lower bound} & \textbf{Upper bound} \\
+    \midrule
+    Joint stiffness (per joint) & $K_{p,j}$ & \num{1.0}  & \num{50.0} \\
+    Joint damping (per joint)   & $K_{d,j}$ & \num{0.01} & \num{5.0}  \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+To quantify the benefit, the same actuator model was simulated on recorded real sweeps twice: once with $\boldsymbol{\theta}$ fixed at the bounds' midpoint (\emph{before}), once with the identified $\boldsymbol{\theta}^{*}$ (\emph{after}). Table~\ref{tab:sysid_before_after} reports joint-position RMSE averaged over five excitation frequencies ($0.25$--$3$\,Hz), converted to degrees via each DOF's range of motion. Identification reduces mean tracking error by $43$--$72\%$ across DOFs, largest on thumb bend ($8.6^{\circ}\to2.4^{\circ}$); residual error concentrates at $1$\,Hz, consistent with each joint's identified bandwidth falling below the higher excitation frequencies.
+
+\begin{table}[h]
+  \centering
+  \caption[Joint-position tracking error before and after CMA-ES system identification.]{Joint-position tracking RMSE in degrees (mean over $0.25$--$3$\,Hz sweeps, not normalized) before and after CMA-ES identification.}
+  \label{tab:sysid_before_after}
+  \begin{tabular}{lccc}
+    \toprule
+    \textbf{Joint} & \textbf{Before (\si{\degree})} & \textbf{After (\si{\degree})} & \textbf{Reduction} \\
+    \midrule
+    Little finger   & 10.2 & 5.5 & \SI{46}{\percent} \\
+    Ring finger      & 10.3 & 5.7 & \SI{45}{\percent} \\
+    Middle finger    & 10.6 & 5.7 & \SI{47}{\percent} \\
+    Index finger     & 10.3 & 5.8 & \SI{43}{\percent} \\
+    Thumb bend       & 8.6  & 2.4 & \SI{72}{\percent} \\
+    Thumb rotation   & 5.9  & 2.8 & \SI{53}{\percent} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsubsection{Camera Extrinsics Alignment}
+\label{sec:results-camera-align}
+Camera intrinsics (focal length $1.93$\,mm, horizontal aperture, clipping range) were matched to the D435i datasheet~\cite{intelD400datasheet} and fixed throughout training. Extrinsics randomization was planned (ranges following VIRAL's Table~7~\cite{viral25}) but not applied: the event term responsible broke camera-to-link USD parenting, silently falling back to the torso link instead of the head-mounted link. The camera was instead kept nominal and fixed -- a $-15^{\circ}$ pitch-down offset relative to the head link -- a known limitation rather than a validated calibration.
+
+\subsection{Deployment and Hardware Validation}
+\label{subsec:transfer-real-deploy}
+
+Deployment is arm-only: the left arm is driven by the policy, while the left Inspire hand is neither commanded nor read (unreachable over its network interface, Section~\ref{subsec:hw}); legs and waist stay under Unitree's locomotion controller. The chain was validated bottom-up (camera, state stream, command path, motion) before any policy output was allowed to reach the arm. With the hand unavailable, pick-and-place success cannot be completed on the robot, so the reported metrics concern tracking fidelity, not task success.
+
+% \paragraph{Model and export.} The deployed policy is the ACT student (frozen DINOv3 backbone), EMA weights at step $7000$, exported to ONNX and compiled with TensorRT FP16 for the Jetson Orin NX. The engine has static shapes, batch size one (image $1{\times}3{\times}240{\times}424$, state $1{\times}36$, action chunk $1{\times}10{\times}9$); as in training, the chunk executes open loop for all $10$ steps before the next inference, without temporal ensembling.
+
+% \paragraph{Observation and action.} Each D435i frame is resized, converted BGR$\to$RGB, scaled to $[0,1]$ and normalized with the final checkpoint's statistics. The $36$-d state follows the simulation layout: seven arm joint positions from \texttt{rt/lowstate} (wrist ordering corrected per Section~\ref{subsec:transfer-sim2sim}); hand joint positions and fingertip forces are unreadable and set to zero (hand open, no contact), so $11$ of $36$ state dimensions are constant at deployment while they vary in training; end-effector pose is computed by forward kinematics (Pinocchio) rather than read from the simulator. Actions decode as $q^{\ast}_j = q_j + s_j a_j$ ($s_j=0.05$\,rad shoulder/elbow, $0.03$\,rad wrist), passed through a safety filter (Table~\ref{tab:deploy-config}) that clips to joint limits minus a margin, limits commanded speed, and latches a hard stop on excessive speed, tracking error, stale state, or invalid commands. Inference runs at $20$\,Hz (conservative for first trials vs.\ training's $50$\,Hz); a separate thread republishes the latest command at $200$\,Hz. Admissible joint speed ramps from $15\%$ to $100\%$ over the first $5$\,s after activation. Hand-synergy outputs are computed but never transmitted.
+\paragraph{Model and export.} The deployed policy is the ACT student (frozen DINOv3 backbone), EMA weights at step $7000$, exported to ONNX and compiled with TensorRT FP16 for the Jetson Orin NX. The engine has static shapes, batch size one (image $1{\times}3{\times}240{\times}424$, state $1{\times}36$, action chunk $1{\times}10{\times}9$); as in training, the chunk executes open loop for all $10$ steps before the next inference, without temporal ensembling.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+      font=\small,
+      box/.style={draw, rounded corners, align=center, minimum height=1.0cm,
+      text width=2.6cm, thick},
+      ckpt/.style={box, draw=steelgray, fill=frostfill},
+      onnx/.style={box, draw=petrol, fill=petrolfill},
+      trt/.style={box, draw=bordeaux, fill=bordeauxfill},
+      arr/.style={-{Latex[length=2mm]}, thick, draw=gray!55}
+    ]
+    \definecolor{steelgray}{RGB}{90,105,120}
+    \definecolor{frostfill}{RGB}{225,233,238}
+    \definecolor{petrol}{RGB}{20,95,98}
+    \definecolor{petrolfill}{RGB}{214,234,233}
+    \definecolor{bordeaux}{RGB}{120,35,45}
+    \definecolor{bordeauxfill}{RGB}{239,219,221}
+
+    \node[ckpt] (pt) at (0,0)
+    {\texttt{.pt}\\[1pt]\footnotesize EMA weights,\\ step $7000$, FP32};
+
+    \node[onnx, right=16mm of pt] (onnx)
+    {\texttt{.onnx}\\[1pt]\footnotesize opset $16$, static shapes,\\ batch size $1$};
+
+    \node[trt, right=16mm of onnx] (trt)
+    {TensorRT engine\\[1pt]\footnotesize FP16, Jetson Orin NX};
+
+    \draw[arr] (pt) -- node[above, font=\scriptsize] {export} (onnx);
+    \draw[arr] (onnx) -- node[above, font=\scriptsize] {compile} (trt);
+  \end{tikzpicture}
+  \caption[ACT student deployment pipeline.]{Deployment export pipeline for the ACT student: the PyTorch checkpoint (\texttt{.pt}, EMA weights) is exported to ONNX (opset $16$, static shapes) and compiled into a TensorRT engine in FP16 for the Jetson Orin NX, matching the configuration described in the text.}
+  \label{fig:deploy-pipeline}
+\end{figure}
+
+The export pipeline in Figure~\ref{fig:deploy-pipeline} is implemented across three scripts: the training script producing the checkpoint, a dedicated ONNX-export script performing the weight swap and parity check against the PyTorch forward pass, and the TensorRT compilation step.
+
+\paragraph{Observation and action.} Each D435i frame is resized (bilinear interpolation to $224\times224$, no center-crop, applied inside the frozen backbone's forward pass), converted BGR$\to$RGB, scaled to $[0,1]$ and normalized with the final checkpoint's statistics. The $36$-d state follows the simulation layout: seven arm joint positions (wrist ordering corrected per Section~\ref{subsec:transfer-sim2sim}); hand joint positions and fingertip forces are unreadable and set to zero (hand open, no contact), so $11$ of $36$ state dimensions are constant at deployment while they vary in training; end-effector pose is computed by forward kinematics (reimplemented without Pinocchio, unavailable on this platform) rather than read from the simulator. Actions decode as $q^{\ast}_j = q_j + s_j a_j$ ($s_j=0.05$\,rad shoulder/elbow, $0.03$\,rad wrist), passed through a safety filter (Table~\ref{tab:deploy-config}) that clips to joint limits minus a margin, limits commanded speed, and latches a hard stop on excessive speed, tracking error, stale state, or invalid commands. Inference runs at $20$\,Hz (conservative for first trials vs.\ training's $50$\,Hz); a separate thread republishes the latest command at $200$\,Hz. Admissible joint speed ramps from $15\%$ to $100\%$ over the first $5$\,s after activation. Hand-synergy outputs are computed but never transmitted.
+
+\begin{table}[htbp]
+  \centering
+  \caption[Deployment interface and safety-layer configuration.]{Deployment interface and safety-layer configuration of the arm-only trials.}
+  \label{tab:deploy-config}
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    \textbf{Item} & \textbf{Shoulder / elbow} & \textbf{Wrist} \\
+    \midrule
+    Action scale $s_j$ (rad)               & $0.05$ & $0.03$ \\
+    PD gains $(K_p, K_d)$                  & $(400,\,8)$ & $(40,\,1.5)$ \\
+    Command-rate limit (rad/s)             & $1.5$ & $1.0$ \\
+    Inference / command-publish rate (Hz)  & \multicolumn{2}{c}{$20$ / $200$} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Hardware validation.} Each layer was characterized with a dedicated timestamp-logging script (Table~\ref{tab:deploy-validation}); the command-loop test publishes zero-gain, zero-torque commands, so it measures software/DDS timing only, without commanding torque.
+
+\begin{table}[htbp]
+  \centering
+  \caption[Hardware validation of the deployment chain.]{Hardware validation of the deployment chain ($\pm$ is one standard deviation).}
+  \label{tab:deploy-validation}
+  \small
+  \begin{tabular}{@{}p{2.8cm}p{4.3cm}p{6.2cm}@{}}
+    \toprule
+    \textbf{Layer} & \textbf{Test configuration} & \textbf{Result} \\
+    \midrule
+    RealSense D435i
+    & RGB $424{\times}240$ at $30$\,Hz, $30$\,s
+    & $29.98$\,Hz, $0$ dropped frames; inter-frame $33.36\pm0.48$\,ms \\
+    \texttt{rt/lowstate}
+    & Subscription, $30$\,s
+    & $1052.6$\,Hz; inter-arrival $0.950\pm0.130$\,ms (p95 $1.13$\,ms); no gap $>5$\,ms \\
+    Command loop
+    & \texttt{rt/lowcmd}, $250$\,Hz target, zero gains/torque
+    & $250.1$\,Hz; \texttt{Write()} latency $0.71\pm0.30$\,ms; within $\pm1$\,ms in $97.5\%$ of iterations \\
+    Single-joint step
+    & Ramped position step, robot secured
+    & Commanded displacement observed; isolation findings below \\
+    %Arm-only end-to-end
+    %& ACT-DINOv3 (TensorRT) $\to$ safety filter $\to$ arm
+    %& In development; quantitative results pending \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Single-joint isolation tests.} Before closing the loop with the policy, a synthetic-signal test on one joint at a time (robot in its safety harness, no policy in the loop) separated command-channel behaviour from policy correctness, escalating one hypothesis at a time: \texttt{rt/arm\_sdk} authority, gravity compensation (adaptive integral-action estimate), and $K_p$ override. Two findings: (i) identical commands moved the joint only in the robot FSM's Lock Stand state -- authority depends on FSM state, not command source; (ii) on shoulder/elbow (\texttt{\_Is\_weak\_motor} in the vendor SDK), in high-gravitational-lever-arm poses, raising $K_p$ from $80$ to $200$ did not proportionally reduce steady-state tracking error, and the adaptive gravity-torque estimate plateaued with non-decreasing error near $1$\,Nm commanded torque -- consistent with, but not confirmed against the datasheet as, a current/torque limit on these joints. If the Isaac Lab actuator model does not impose the same limit in those poses, the policy could request targets the real joint cannot execute; the tests covered one joint at a time in an arbitrary static pose, so they do not establish that the policy's trajectories visit the same high-lever-arm region.
+
+% -------------------------------------------------------
+\section{Explainability and Error Analysis: ACT+DINOv3 Student}
+\label{sec:results-xai}
+
+This section applies the XAI/error-analysis methodology of Section~\ref{sec:method-xai} to the final ACT checkpoint (frozen DINOv3 backbone, EMA weights, step $7000$), using synthetic rollout frames from the held-out test split and real RGB frames captured on the robot before the hand network fault ($65$ + $183$ frames, spanning early-phase labels \texttt{t0}/\texttt{pregrasp}/\texttt{grasp}; the $183$-frame batch splits $66$/$100$/$17$). Real-robot collection stopped at the fault, so this analysis covers only \texttt{t0}$\to$\texttt{grasp}. Real frames are normalized with the fallback ImageNet statistics rather than a confirmed re-run of the LeRobot preprocessor, since the analysis environment has no access to it -- a caveat applying to every real-frame number below.
+
+\paragraph{Representational comparison.} Linear CKA between the frozen HF-DINOv3 backbone and the same backbone with the trained ACT channel adapter is $0.891$ (synthetic, $n{=}65$), $0.878$ (real batch 1, $n{=}65$) and $0.870$ (real batch 2, $n{=}183$); on the latter, mean feature-saliency energy drops from $86.0$ (HF) to $37.7$ (ACT adapter), a $-48.26$ shift consistent with the adapter re-weighting which spatial regions drive the representation.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/experiments/xai_saliency_hf_vs_adapter.png}
+  \caption[Feature-saliency comparison: frozen HF-DINOv3 vs.\ ACT adapter.]{Feature-saliency maps (Grad-CAM-style, $L_2$ energy) comparing the off-the-shelf frozen HF-DINOv3 backbone against the same backbone behind the trained ACT channel adapter, on four representative synthetic frames from the held-out test split. The adapter concentrates energy on a narrower region than the unmodulated backbone in every case ($\Delta$energy $-80$ to $-173$), consistent with the aggregate saliency-energy drop ($86.0\to37.7$, real batch) reported in the text.}
+  \label{fig:results-xai-saliency}
+\end{figure}
+
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}{\linewidth}
+    \includegraphics[width=\linewidth]{figures/experiments/xai_real_t0.png}
+    \caption{\texttt{t0}}
+  \end{subfigure}
+  \par\bigskip
+  \begin{subfigure}{\linewidth}
+    \includegraphics[width=\linewidth]{figures/experiments/xai_real_pregrasp.png}
+    \caption{\texttt{pregrasp}}
+  \end{subfigure}
+  \par\bigskip
+  \begin{subfigure}{\linewidth}
+    \includegraphics[width=\linewidth]{figures/experiments/xai_real_grasp.png}
+    \caption{\texttt{grasp}}
+  \end{subfigure}
+  \caption[Representation-comparison report, real frames.]{Representative HF-vanilla vs.\ ACT-adapter saliency overlays for real frames, one example per phase label.}
+  \label{fig:results-xai-compare-overlay}
+\end{figure}
+Figure~\ref{fig:results-xai-compare-overlay} shows this pattern qualitatively on real frames across the three phases, consistent with the $-48.26$ energy drop reported above on the real batch.
+
+\paragraph{UMAP by phase label.} No separation between \texttt{t0} and \texttt{pregrasp} is observed in either embedding (Figure~\ref{fig:results-xai-umap}); the under-represented \texttt{grasp} label ($17/183$) does not form a distinguishable region in either panel.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/experiments/xai_umap_phase_label.png}
+  \caption[UMAP embedding by phase label, HF vanilla vs.\ ACT adapter.]{UMAP projection of the pooled-cell embedding on the real-frame batch ($n{=}183$), colored by phase label (\texttt{t0}/\texttt{pregrasp}/\texttt{grasp}), for the frozen HF-DINOv3 backbone (left) and the same backbone behind the trained ACT adapter (right). No visible separation between \texttt{t0} and \texttt{pregrasp} in either panel; the under-represented \texttt{grasp} label ($17/183$) forms no distinguishable region in either embedding.}
+  \label{fig:results-xai-umap}
+\end{figure}
+
+\paragraph{Offline error analysis.} On the full synthetic test split ($50$ episodes, \texttt{test/reg/nrmse\_mean}$=0.1319$), per-dimension MAE is highest and most heavily tailed for \texttt{wrist\_pitch}, \texttt{shoulder\_roll} and \texttt{wrist\_roll}; \texttt{alpha\_fingers}/\texttt{alpha\_thumb} show the lowest error. Using episode-position ($0$=start, $1$=end) as a phase proxy, mean chunk error is highest near the episode start and decreases monotonically toward the end. KMeans ($K{=}6$) on standardized per-frame error vectors (PCA: $65\%$ variance on PC1) separates a cluster dominated by \texttt{alpha\_fingers}/\texttt{wrist\_roll} error from one ($n{=}44$) with elevated error across nearly all nine dimensions simultaneously (Figure~\ref{fig:results-failure-clusters}). Mean saliency energy is $47.73$ for the worst-$8$ error frames versus $55.02$ for the best-$8$.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/experiments/failure_clusters_pca.png}
+  \caption[Failure-mode clustering: PCA of per-frame error vectors.]{KMeans ($K{=}6$) clustering of standardized per-frame error vectors, projected via PCA (PC1: $65\%$ variance, PC2: $10\%$). Cluster~3 (violet, $n{=}3159$) is the alpha\_fingers/wrist\_roll-dominated group; cluster~4 (orange, $n{=}44$) is the outlier group with elevated error across nearly all nine dimensions.}
+  \label{fig:results-failure-clusters}
+\end{figure}
+
+\paragraph{Causal link check.} For $40$ frames from the same held-out split, the spatial correlation between the ACT adapter's feature-saliency map and the action-saliency map for \texttt{alpha\_fingers} is a mean Pearson $r=+0.465$ (range $+0.39$ to $+0.474$ across sampled frames; cosine similarity $0.59$--$0.67$; Figure~\ref{fig:results-causal-link}) -- a moderate positive link supporting that the adapter's visual attention is causally implicated in the fingers-synergy action, without being a tight one-to-one correspondence.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/experiments/causal_link_saliency_frames.png}
+  \caption[Causal link check: feature-saliency vs.\ action-saliency overlay.]{Spatial correlation between the ACT adapter's feature-saliency map (post-adapter $L_2$ energy) and the action-saliency map for \texttt{alpha\_fingers}, on two representative frames out of the $40$-frame sample (mean Pearson $r=+0.465$). Per-frame correlation ranges $+0.39$ to $+0.474$ across the full sample; the two maps broadly overlap on the grasped region without exact pixel-level agreement, consistent with a moderate causal link.}
+  \label{fig:results-causal-link}
+\end{figure}
+
+% -------------------------------------------------------
+\section{Kinesthetic-Demonstration ACT: Preliminary Findings}
+\label{sec:results-kinesthetic-act}
+
+This route was interrupted before a closed-loop success rate could be measured (Section~\ref{subsec:kinesthetic-act}); what follows are diagnostic quantities collected, reported as such rather than as a benchmark result. Training loss on the 10-episode dataset decreased monotonically with clearly diminishing returns past 40--60k steps (Table~\ref{tab:kinesthetic-act-loss}), consistent with the small dataset and the absence of a held-out split -- the low final loss is plausibly closer to memorization than generalization.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Training loss, kinesthetic-demonstration ACT (10 episodes, no eval split).}
+  \label{tab:kinesthetic-act-loss}
+  \begin{tabular}{@{}rrr@{}}
+    \toprule
+    \textbf{Step} & \textbf{Loss} & \textbf{Grad.\ norm} \\
+    \midrule
+    20{,}000  & 0.070 & 7.66 \\
+    60{,}000  & 0.036 & 3.50 \\
+    100{,}000 & 0.028 & 2.61 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+An offline check against recorded actions (zero hardware risk) found a normalization-pipeline bug whose fix reduced mean absolute action error from $0.475$ to $0.163$ -- evidence for why offline verification is worth the engineering time before any live test, independent of the policy's eventual quality. In a single live inference attempt, under a conservative per-tick action clamp, the policy reduced its distance to a plausible target over $10$\,s but was assessed on visual inspection as oscillating rather than converging cleanly, the hand output never committing near a fully open or closed state; whether this reflects a re-planning-rate artifact or a policy-quality limitation was left open when the left Inspire hand became unreachable (Section~\ref{subsec:hw}), the same fault that currently limits real deployment of the primary pipeline. No pick-and-place attempt with this policy reached the container.
+
+% VLM
+
+\section{VLM-Guided FSM: Object-Localization Check}
+\label{sec:results-vlm-fsm}
+
+As introduced in Section~\ref{sec:method-student-teleop}, an alternative to the main pipeline pairs a Vision Language Model with a hand-scripted Finite State Machine. This section reports a short check of the perception step only, not a closed-loop evaluation.
+
+\paragraph{Model.} The VLM tested is NVIDIA's \texttt{LocateAnything-3B}~\cite{wang2026locateanything}\footnote{\url{https://huggingface.co/nvidia/LocateAnything-3B}}, a 3B-parameter open-vocabulary grounding model (text query $\to$ bounding boxes), loaded from Hugging Face. It was chosen for a quick test because it was released very recently, while still being, on paper, a promising candidate for this role: it replaces the usual token-by-token box decoding with Parallel Box Decoding, predicting each bounding box in a single step, which the authors report yields up to $2.5\times$ higher decoding throughput and higher localization accuracy (e.g.\ $+3.8\%$ F1 on LVIS) than comparable open-vocabulary grounding models -- a good fit for a perception step meant to run cheaply inside the FSM loop. All tests ran on a Google Colab notebook, loading the model with Hugging Face's \texttt{transformers} library (\texttt{AutoModel}, \texttt{AutoProcessor}) in \texttt{bfloat16} precision.
+
+\paragraph{Localization check.} Given a real RGB frame from the robot's head camera and a text prompt naming the two task-relevant items ("gray object" and "box"), the model returns one bounding box per instance, matched back to its label through the \texttt{<ref>} tags in the raw output. Figure~\ref{fig:results-vlm-bbox} shows the model correctly localizing both the manipulated object and the container on a real scene frame, with no prompt tuning beyond the query above.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.7\linewidth]{figures/experiments/vlm_locateanything_bbox.png}
+  \caption[LocateAnything-3B bounding-box detection on a real scene frame.]{Open-vocabulary bounding-box detection with \texttt{nvidia/LocateAnything-3B} on a real RGB frame from the robot's head camera, prompted with "gray object" and "box". Both instances are localized correctly.}
+  \label{fig:results-vlm-bbox}
+\end{figure}
+
+As already discussed in Section~\ref{sec:method-student-teleop}, the bottleneck of this route was not perception but motion control: the FSM reaches the grasp state reliably but becomes unreliable at the lift transition, traced to the fixed wrist quaternion not resisting the lift's acceleration well. This check confirms that limitation is unrelated to object localization, which the VLM handles correctly; the motion-control issue itself remains unresolved, as this exploratory route was not pursued further in favor of the two main student tracks (Section~\ref{sec:exp_setup}).

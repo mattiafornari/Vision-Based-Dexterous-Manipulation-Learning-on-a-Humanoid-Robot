@@ -1,0 +1,58 @@
+{
+  "provenance": {
+    "checkpoint": "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/checkpoints_teacher/teacher_v30/model_17400.pt",
+    "task": "Isaac-PickPlace-G1-InspireFTP-Teacher-Flat-v0",
+    "eval_config": "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/teacher_eval/pickplace_eval_coldstart.yaml",
+    "eval_seed": 3,
+    "num_envs": 16,
+    "timestamp": "2026-09-01T13:02:39"
+  },
+  "num_episodes": 320,
+  "phase_success_rate": {
+    "near": 1.0,
+    "touch": 1.0,
+    "thumb_grasp": 1.0,
+    "lift": 1.0,
+    "release": 1.0,
+    "success": 1.0
+  },
+  "lift_sustained_2s_rate": 0.0,
+  "dropped_after_lift_rate": 0.0,
+  "termination_breakdown": {
+    "time_out": 1.0
+  },
+  "cycle_time_s": {
+    "mean": 1.8090625,
+    "std": 0.039263482954903554,
+    "n": 320
+  },
+  "grip_at_liftoff": {
+    "mean": 0.7701697650365531,
+    "std": 0.1218887055284792,
+    "n": 320
+  },
+  "grasp_slip_m": {
+    "mean": 0.1792812545783818,
+    "std": 0.007233264941904904,
+    "n": 320
+  },
+  "min_tip_sdf_m": {
+    "mean": -0.026623600028688087,
+    "std": 0.00040841263393764655,
+    "n": 320
+  },
+  "motion_quality": {
+    "arm": {
+      "joint_accel_rms": 13.076382299924646,
+      "joint_jerk_rms": 956.4855768003574,
+      "limit_violation_rate": 0.0
+    },
+    "hand": {
+      "joint_accel_rms": 14.36210065935105,
+      "joint_jerk_rms": 805.489341012038,
+      "limit_violation_rate": 0.00246484375
+    }
+  },
+  "action_rate_rms": 0.600782047042973,
+  "action_accel_rms": 0.7767124130239458
+}

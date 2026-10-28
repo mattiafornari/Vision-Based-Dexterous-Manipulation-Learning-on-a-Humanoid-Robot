@@ -1,0 +1,136 @@
+{
+  "aggregate": {
+    "black": {
+      "mean_sr_across_seeds": 0.7666666666666667,
+      "per_seed_sr": [
+        0.7666666666666667
+      ],
+      "pooled_real_minus_mode_gap": 0.19999999999999996,
+      "pooled_sr": 0.7666666666666667,
+      "pooled_successes": 23,
+      "pooled_trials": 30,
+      "pooled_wilson_95ci": [
+        0.5907167384187784,
+        0.8820761185551049
+      ],
+      "real_minus_mode_gap_mean": 0.19999999999999996,
+      "real_minus_mode_gap_per_seed": [
+        0.19999999999999996
+      ],
+      "real_minus_mode_gap_std": 0.0,
+      "std_sr_across_seeds": 0.0
+    },
+    "frozen": {
+      "mean_sr_across_seeds": 0.8666666666666667,
+      "per_seed_sr": [
+        0.8666666666666667
+      ],
+      "pooled_real_minus_mode_gap": 0.09999999999999998,
+      "pooled_sr": 0.8666666666666667,
+      "pooled_successes": 26,
+      "pooled_trials": 30,
+      "pooled_wilson_95ci": [
+        0.703186733179637,
+        0.9469034451594526
+      ],
+      "real_minus_mode_gap_mean": 0.09999999999999998,
+      "real_minus_mode_gap_per_seed": [
+        0.09999999999999998
+      ],
+      "real_minus_mode_gap_std": 0.0,
+      "std_sr_across_seeds": 0.0
+    },
+    "real": {
+      "mean_sr_across_seeds": 0.9666666666666667,
+      "per_seed_sr": [
+        0.9666666666666667
+      ],
+      "pooled_sr": 0.9666666666666667,
+      "pooled_successes": 29,
+      "pooled_trials": 30,
+      "pooled_wilson_95ci": [
+        0.8332960900859082,
+        0.9940914096183874
+      ],
+      "std_sr_across_seeds": 0.0
+    }
+  },
+  "checkpoint": "/workspace/WBC-AGILE/logs/rsl_rl/g1_student_dagger_bc_v1/2026-09-11_12-20-01/model_3600.pt",
+  "checkpoint_has_vision_aug_keys": true,
+  "checkpoint_num_state_dict_keys": 21,
+  "evaluation_protocol": {
+    "design": "v3: un env per seed (riusato tra le modalita'), nessuno switch runtime di render_interval",
+    "env_constructions": 3,
+    "episodes_per_seed_per_mode": 30,
+    "modes": [
+      "real",
+      "black",
+      "frozen"
+    ],
+    "num_envs": 1,
+    "num_seeds": 3,
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "total_episodes_all_modes": 270,
+    "total_episodes_per_mode": 90
+  },
+  "history_len": 2,
+  "num_actions": 9,
+  "policy_class": "VisionStudentTeacher",
+  "policy_eval_mode": true,
+  "results_by_seed": {
+    "0": {
+      "black": {
+        "sr/bottleneck_drop": 0.19999999999999996,
+        "sr/bottleneck_stage_idx": 2.0,
+        "sr/grasp": 1.0,
+        "sr/lift": 0.8,
+        "sr/n_episodes": 30.0,
+        "sr/place": 0.7666666666666667,
+        "sr/reach": 1.0,
+        "sr/release": 0.7666666666666667,
+        "sr/success": 0.7666666666666667,
+        "sr/success_from_scratch": 0.7666666666666667,
+        "sr/touch": 1.0
+      },
+      "frozen": {
+        "sr/bottleneck_drop": 0.06666666666666665,
+        "sr/bottleneck_stage_idx": 2.0,
+        "sr/grasp": 1.0,
+        "sr/lift": 0.9333333333333333,
+        "sr/n_episodes": 30.0,
+        "sr/place": 0.8666666666666667,
+        "sr/reach": 1.0,
+        "sr/release": 0.9,
+        "sr/success": 0.8666666666666667,
+        "sr/success_from_scratch": 0.8666666666666667,
+        "sr/touch": 1.0
+      },
+      "real": {
+        "sr/bottleneck_drop": 0.033333333333333326,
+        "sr/bottleneck_stage_idx": 2.0,
+        "sr/grasp": 1.0,
+        "sr/lift": 0.9666666666666667,
+        "sr/n_episodes": 30.0,
+        "sr/place": 0.9666666666666667,
+        "sr/reach": 1.0,
+        "sr/release": 0.9666666666666667,
+        "sr/success": 0.9666666666666667,
+        "sr/success_from_scratch": 0.9666666666666667,
+        "sr/touch": 1.0
+      }
+    },
+    "1": {},
+    "2": {}
+  },
+  "status": {
+    "complete": false,
+    "error": null,
+    "last_completed_mode": "frozen",
+    "last_completed_seed": 0
+  },
+  "vision_augmentation_registered": true
+}

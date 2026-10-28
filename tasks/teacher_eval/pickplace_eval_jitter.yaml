@@ -1,0 +1,45 @@
+# Vedi ATTENZIONE schema in pickplace_eval_coldstart.yaml — stesso disclaimer.
+#
+# SCENARIO — "cold-start + jitter oggetto (±3cm)"
+# -------------------------------------------------
+# Nessun RSI, ma `reset_object` resta ATTIVO: l'oggetto varia in
+# pose_range x:[-0.03,0.03] y:[-0.03,0.03], la finestra di robustezza
+# esplicitamente nota e validata per il teacher (v. student_training_plan.md
+# §1: "il teacher è robusto solo a ±3 cm dallo spawn nominale + le pose
+# delle 6 demo RSI"). Questo scenario misura ESATTAMENTE quella finestra,
+# isolata dall'aiuto RSI — è il ponte diretto verso la domanda che lo
+# student dovrà affrontare (vision-conditioning entro ±3cm, §7.1 del piano).
+
+evaluation:
+  task_name: "Isaac-PickPlace-G1-InspireFTP-Teacher-Flat-v0"
+  num_envs: 16
+  num_episodes: 20
+  episode_length_s: 8.0
+  env_overrides:
+    num_envs: 16
+    episode_length_s: 8.0
+    events:
+      disable_all: false
+      disable_interval_events: false
+      disable_specific:
+        - rsi_seed
+        - randomize_object_mass
+        - randomize_object_friction
+        - randomize_actuator_gains
+        # reset_object NON disabilitato: jitter ±3cm attivo
+  joint_groups:
+    arm:
+      - left_shoulder_pitch_joint
+      - left_shoulder_roll_joint
+      - left_shoulder_yaw_joint
+      - left_elbow_joint
+      - left_wrist_yaw_joint
+      - left_wrist_roll_joint
+      - left_wrist_pitch_joint
+    hand:
+      - L_index_proximal_joint
+      - L_middle_proximal_joint
+      - L_pinky_proximal_joint
+      - L_ring_proximal_joint
+      - L_thumb_proximal_yaw_joint
+      - L_thumb_proximal_pitch_joint

@@ -1,0 +1,42 @@
+# SCENARIO C_v2 — "domain randomization completa, RSI disattivata"
+# ---------------------------------------------------------------
+# Conforme a VIRAL / prassi standard di policy evaluation: RSI è tecnica
+# di TRAINING (bootstrap su stati vicini al goal), mai usata in eval —
+# la userebbe solo un protocollo che vuole misurare "quanto la policy
+# sfrutta lo stato seminato", non "quanto generalizza". Qui invece si
+# misura la vera robustezza della policy sotto TUTTA la domain
+# randomization vista in training (object mass/friction, actuator gains,
+# jitter posizione oggetto), ma partendo sempre da cold-start (stesso
+# principio di A) — è il numero comparabile a un success rate da paper.
+
+evaluation:
+  task_name: "Isaac-PickPlace-G1-InspireFTP-Teacher-Flat-v0"
+  num_envs: 16
+  num_episodes: 20
+  episode_length_s: 8.0
+
+  env_overrides:
+    num_envs: 16
+    episode_length_s: 8.0
+    events:
+      disable_all: false
+      disable_interval_events: false
+      disable_specific:
+        - rsi_seed   # SOLA esclusione — tutto il resto (jitter, mass, friction, gain) resta attivo
+
+  joint_groups:
+    arm:
+      - left_shoulder_pitch_joint
+      - left_shoulder_roll_joint
+      - left_shoulder_yaw_joint
+      - left_elbow_joint
+      - left_wrist_yaw_joint
+      - left_wrist_roll_joint
+      - left_wrist_pitch_joint
+    hand:
+      - L_index_proximal_joint
+      - L_middle_proximal_joint
+      - L_pinky_proximal_joint
+      - L_ring_proximal_joint
+      - L_thumb_proximal_yaw_joint
+      - L_thumb_proximal_pitch_joint

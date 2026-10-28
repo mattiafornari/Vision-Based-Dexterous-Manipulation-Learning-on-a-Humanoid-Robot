@@ -1,0 +1,38 @@
+# Vedi ATTENZIONE schema in pickplace_eval_coldstart.yaml — stesso disclaimer.
+#
+# SCENARIO — "stocastico completo (training-matched)"
+# -------------------------------------------------------
+# Tutti gli eventi ATTIVI: rsi_seed, reset_object (±3cm),
+# randomize_object_mass/friction/actuator_gains. Mirror della distribuzione
+# vista durante il training: è il numero da confrontare con eval.py "14/16"
+# già ottenuto e con il riferimento VIRAL (~95% con RSI). NON disabilitare
+# nulla qui.
+
+evaluation:
+  task_name: "Isaac-PickPlace-G1-InspireFTP-Teacher-Flat-v0"
+  num_envs: 16
+  num_episodes: 20
+  episode_length_s: 8.0
+  env_overrides:
+    num_envs: 16
+    episode_length_s: 8.0
+    events:
+      disable_all: false
+      disable_interval_events: false
+      disable_specific: []   # tutto attivo, nessuna esclusione
+  joint_groups:
+    arm:
+      - left_shoulder_pitch_joint
+      - left_shoulder_roll_joint
+      - left_shoulder_yaw_joint
+      - left_elbow_joint
+      - left_wrist_yaw_joint
+      - left_wrist_roll_joint
+      - left_wrist_pitch_joint
+    hand:
+      - L_index_proximal_joint
+      - L_middle_proximal_joint
+      - L_pinky_proximal_joint
+      - L_ring_proximal_joint
+      - L_thumb_proximal_yaw_joint
+      - L_thumb_proximal_pitch_joint

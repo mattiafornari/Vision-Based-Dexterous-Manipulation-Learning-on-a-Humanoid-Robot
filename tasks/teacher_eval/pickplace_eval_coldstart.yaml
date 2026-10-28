@@ -1,0 +1,55 @@
+# pickplace_eval_coldstart.yaml
+#
+# ATTENZIONE: lo schema esatto di EvalConfig.from_yaml non è nei file di
+# progetto — questi campi sono ricostruiti dai soli attributi referenziati
+# in `_apply_env_overrides()` dello script eval.py incollato in chat
+# (env_overrides.episode_length_s, env_overrides.num_envs,
+#  env_overrides.events.{disable_all,disable_interval_events,disable_specific},
+#  eval_config.episode_length_s/num_envs/num_episodes/joint_groups top-level).
+# Verifica contro il vero eval_config.py del repo e correggi i nomi dei
+# campi se necessario.
+#
+# SCENARIO — "cold-start deterministico"
+# ---------------------------------------
+# Nessun RSI seeding, nessun jitter sullo spawn dell'oggetto: il braccio
+# parte SEMPRE dalla posa zero (default_joint_pos) e l'oggetto SEMPRE dalla
+# posa nominale di init_state. È lo scenario più vicino al deployment reale
+# (dove non esiste seeding sintetico) e a varianza minima tra episodi:
+# usalo come REGRESSION TEST tra versioni di checkpoint (v28 vs v29 vs v30...).
+#
+# La disabilitazione di `rsi_seed` è intenzionale e centrale: durante il
+# training p_scratch anneala fino a 0.85 a fine curriculum (85% reset senza
+# RSI), quindi il teacher a fine training DOVREBBE già essere competente da
+# cold-start — questo scenario verifica esattamente quell'affermazione,
+# isolata da qualunque aiuto di seeding.
+
+evaluation:
+  task_name: "Isaac-PickPlace-G1-InspireFTP-Teacher-Flat-v0"
+  num_envs: 16
+  episode_length_s: 8.0
+  num_episodes: 20
+
+  env_overrides:
+    num_envs: 16
+    episode_length_s: 8.0
+    events:
+      disable_all: false
+      disable_interval_events: false
+      disable_specific: ["rsi_seed", "reset_object", "randomize_object_mass", "randomize_object_friction", "randomize_actuator_gains"]
+
+  joint_groups:
+    arm:
+      - left_shoulder_pitch_joint
+      - left_shoulder_roll_joint
+      - left_shoulder_yaw_joint
+      - left_elbow_joint
+      - left_wrist_yaw_joint
+      - left_wrist_roll_joint
+      - left_wrist_pitch_joint
+    hand:
+      - L_index_proximal_joint
+      - L_middle_proximal_joint
+      - L_pinky_proximal_joint
+      - L_ring_proximal_joint
+      - L_thumb_proximal_yaw_joint
+      - L_thumb_proximal_pitch_joint

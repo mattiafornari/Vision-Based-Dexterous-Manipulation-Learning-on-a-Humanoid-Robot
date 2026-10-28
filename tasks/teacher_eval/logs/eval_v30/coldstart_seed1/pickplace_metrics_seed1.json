@@ -1,0 +1,58 @@
+{
+  "provenance": {
+    "checkpoint": "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/checkpoints_teacher/teacher_v30/model_17400.pt",
+    "task": "Isaac-PickPlace-G1-InspireFTP-Teacher-Flat-v0",
+    "eval_config": "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/teacher_eval/pickplace_eval_coldstart.yaml",
+    "eval_seed": 1,
+    "num_envs": 16,
+    "timestamp": "2026-09-01T12:45:46"
+  },
+  "num_episodes": 320,
+  "phase_success_rate": {
+    "near": 1.0,
+    "touch": 1.0,
+    "thumb_grasp": 1.0,
+    "lift": 1.0,
+    "release": 1.0,
+    "success": 0.996875
+  },
+  "lift_sustained_2s_rate": 0.0,
+  "dropped_after_lift_rate": 0.003125,
+  "termination_breakdown": {
+    "time_out": 1.0
+  },
+  "cycle_time_s": {
+    "mean": 1.8066457680250785,
+    "std": 0.04856275943917772,
+    "n": 319
+  },
+  "grip_at_liftoff": {
+    "mean": 0.7721426942385733,
+    "std": 0.13467054231269363,
+    "n": 320
+  },
+  "grasp_slip_m": {
+    "mean": 0.17908596931956708,
+    "std": 0.007855269784495123,
+    "n": 320
+  },
+  "min_tip_sdf_m": {
+    "mean": -0.02661669868393801,
+    "std": 0.00025714379725645306,
+    "n": 320
+  },
+  "motion_quality": {
+    "arm": {
+      "joint_accel_rms": 12.949051325653532,
+      "joint_jerk_rms": 943.3183725874417,
+      "limit_violation_rate": 0.0
+    },
+    "hand": {
+      "joint_accel_rms": 14.35089760153837,
+      "joint_jerk_rms": 807.2857703594649,
+      "limit_violation_rate": 0.002447916666666667
+    }
+  },
+  "action_rate_rms": 0.6013545685073463,
+  "action_accel_rms": 0.7775715192836123
+}

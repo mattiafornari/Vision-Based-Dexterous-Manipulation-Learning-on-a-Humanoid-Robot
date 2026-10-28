@@ -1,0 +1,97 @@
+(env_isaaclab) alberto@alberto-Precision-5860-Tower:~/IsaacLab$ python "$BASE/aggregate_pickplace_eval.py"   --glob "$BASE/logs/eval_v30/coldstart_seed*/pickplace_metrics_seed*.json"   --out  "$BASE/logs/eval_v30/coldstart_multiseed_report.json"
+
+======================================================================
+MULTI-SEED REPORT — 5 seed
+======================================================================
+phase_success_rate.near                      1.0000 ± 0.0000
+phase_success_rate.touch                     1.0000 ± 0.0000
+phase_success_rate.thumb_grasp               1.0000 ± 0.0000
+phase_success_rate.lift                      1.0000 ± 0.0000
+phase_success_rate.release                   1.0000 ± 0.0000
+phase_success_rate.success                   0.9987 ± 0.0016
+lift_sustained_2s_rate                       0.0000 ± 0.0000
+dropped_after_lift_rate                      0.0013 ± 0.0016  <-- ALTA VARIANZA
+cycle_time_s.mean                            1.8108 ± 0.0027
+grip_at_liftoff.mean                         0.7689 ± 0.0058
+grasp_slip_m.mean                            0.1798 ± 0.0005
+min_tip_sdf_m.mean                          -0.0266 ± 0.0000
+action_rate_rms                              0.6010 ± 0.0002
+action_accel_rms                             0.7770 ± 0.0003
+motion_quality.arm.joint_jerk_rms          942.6164 ± 14.6801
+motion_quality.arm.joint_accel_rms          12.9459 ± 0.1409
+motion_quality.arm.limit_violation_rate      0.0000 ± 0.0000
+motion_quality.hand.joint_jerk_rms         805.2476 ± 3.8390
+motion_quality.hand.joint_accel_rms         14.3594 ± 0.0187
+motion_quality.hand.limit_violation_rate     0.0025 ± 0.0000
+
+Metriche con varianza tra seed elevata (possibile reward/curriculum fragile):
+  - dropped_after_lift_rate: relative_std=1.22
+======================================================================
+
+Report salvato: /home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/teacher_eval/logs/eval_v30/coldstart_multiseed_report.json
+(env_isaaclab) alberto@alberto-Precision-5860-Tower:~/IsaacLab$ python "$BASE/aggregate_pickplace_eval.py" \
+  --glob "$BASE/logs/eval_v30/stochastic_seed*/pickplace_metrics_seed*.json" \
+  --out  "$BASE/logs/eval_v30/stochastic_multiseed_report.json"
+
+======================================================================
+MULTI-SEED REPORT — 5 seed
+======================================================================
+phase_success_rate.near                      0.9987 ± 0.0016
+phase_success_rate.touch                     0.9797 ± 0.0052
+phase_success_rate.thumb_grasp               0.9554 ± 0.0058
+phase_success_rate.lift                      0.9777 ± 0.0073
+phase_success_rate.release                   0.8466 ± 0.0220
+phase_success_rate.success                   0.8250 ± 0.0234
+lift_sustained_2s_rate                       0.1108 ± 0.0197
+dropped_after_lift_rate                      0.1429 ± 0.0236
+cycle_time_s.mean                            1.8748 ± 0.0130
+grip_at_liftoff.mean                         0.7689 ± 0.0144
+grasp_slip_m.mean                            0.1805 ± 0.0046
+min_tip_sdf_m.mean                          -0.0258 ± 0.0005
+action_rate_rms                              0.5734 ± 0.0050
+action_accel_rms                             0.7463 ± 0.0062
+motion_quality.arm.joint_jerk_rms          1294.9902 ± 58.4152
+motion_quality.arm.joint_accel_rms          16.5134 ± 0.5920
+motion_quality.arm.limit_violation_rate      0.0216 ± 0.0041
+motion_quality.hand.joint_jerk_rms         1025.4201 ± 26.7272
+motion_quality.hand.joint_accel_rms         16.4543 ± 0.2482
+motion_quality.hand.limit_violation_rate     0.0047 ± 0.0004
+
+Nessuna metrica sopra la soglia di varianza — robustezza multi-seed ok su queste metriche.
+======================================================================
+
+Report salvato: /home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/teacher_eval/logs/eval_v30/stochastic_multiseed_report.json
+(env_isaaclab) alberto@alberto-Precision-5860-Tower:~/IsaacLab$ python "$BASE/aggregate_pickplace_eval.py" \
+  --glob "$BASE/logs/eval_v30/jitter_seed*/pickplace_metrics_seed*.json" \
+  --out  "$BASE/logs/eval_v30/jitter_multiseed_report.json"
+
+======================================================================
+MULTI-SEED REPORT — 5 seed
+======================================================================
+phase_success_rate.near                      1.0000 ± 0.0000
+phase_success_rate.touch                     1.0000 ± 0.0000
+phase_success_rate.thumb_grasp               1.0000 ± 0.0000
+phase_success_rate.lift                      1.0000 ± 0.0000
+phase_success_rate.release                   1.0000 ± 0.0000
+phase_success_rate.success                   0.9941 ± 0.0013
+lift_sustained_2s_rate                       0.0000 ± 0.0000
+dropped_after_lift_rate                      0.0059 ± 0.0013  <-- ALTA VARIANZA
+cycle_time_s.mean                            1.8257 ± 0.0018
+grip_at_liftoff.mean                         0.8027 ± 0.0055
+grasp_slip_m.mean                            0.1774 ± 0.0004
+min_tip_sdf_m.mean                          -0.0252 ± 0.0001
+action_rate_rms                              0.6049 ± 0.0003
+action_accel_rms                             0.7833 ± 0.0004
+motion_quality.arm.joint_jerk_rms          912.5411 ± 12.0801
+motion_quality.arm.joint_accel_rms          12.6791 ± 0.1297
+motion_quality.arm.limit_violation_rate      0.0002 ± 0.0002  <-- ALTA VARIANZA
+motion_quality.hand.joint_jerk_rms         903.1744 ± 9.9558
+motion_quality.hand.joint_accel_rms         15.0795 ± 0.0881
+motion_quality.hand.limit_violation_rate     0.0028 ± 0.0001
+
+Metriche con varianza tra seed elevata (possibile reward/curriculum fragile):
+  - motion_quality.arm.limit_violation_rate: relative_std=1.14
+  - dropped_after_lift_rate: relative_std=0.22
+======================================================================
+
+Report salvato: /home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/teacher_eval/logs/eval_v30/jitter_multiseed_report.json

@@ -1,0 +1,282 @@
+{
+  "n_seeds": 5,
+  "seed_files": [
+    "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/teacher_eval/logs/eval_v31/sotchastic_seed0/pickplace_metrics_seed0.json",
+    "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/teacher_eval/logs/eval_v31/sotchastic_seed1/pickplace_metrics_seed1.json",
+    "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/teacher_eval/logs/eval_v31/sotchastic_seed2/pickplace_metrics_seed2.json",
+    "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/teacher_eval/logs/eval_v31/sotchastic_seed3/pickplace_metrics_seed3.json",
+    "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/teacher_eval/logs/eval_v31/sotchastic_seed4/pickplace_metrics_seed4.json"
+  ],
+  "metrics": {
+    "phase_success_rate.near": {
+      "mean": 0.999375,
+      "std": 0.0012500000000000178,
+      "n_seeds": 5,
+      "per_seed": [
+        1.0,
+        0.996875,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "relative_std": 0.0012507817385866344
+    },
+    "phase_success_rate.touch": {
+      "mean": 0.911875,
+      "std": 0.010897247358851676,
+      "n_seeds": 5,
+      "per_seed": [
+        0.89375,
+        0.925,
+        0.91875,
+        0.90625,
+        0.915625
+      ],
+      "relative_std": 0.011950374074134806
+    },
+    "phase_success_rate.thumb_grasp": {
+      "mean": 0.809375,
+      "std": 0.01202211503854457,
+      "n_seeds": 5,
+      "per_seed": [
+        0.803125,
+        0.809375,
+        0.790625,
+        0.81875,
+        0.825
+      ],
+      "relative_std": 0.014853578426001015
+    },
+    "phase_success_rate.lift": {
+      "mean": 0.9475,
+      "std": 0.011422291801560678,
+      "n_seeds": 5,
+      "per_seed": [
+        0.94375,
+        0.94375,
+        0.96875,
+        0.934375,
+        0.946875
+      ],
+      "relative_std": 0.012055189236475649
+    },
+    "phase_success_rate.release": {
+      "mean": 0.8331250000000001,
+      "std": 0.011625672023586425,
+      "n_seeds": 5,
+      "per_seed": [
+        0.8125,
+        0.846875,
+        0.834375,
+        0.83125,
+        0.840625
+      ],
+      "relative_std": 0.013954295002054222
+    },
+    "phase_success_rate.success": {
+      "mean": 0.775625,
+      "std": 0.004592793267718482,
+      "n_seeds": 5,
+      "per_seed": [
+        0.775,
+        0.771875,
+        0.784375,
+        0.771875,
+        0.775
+      ],
+      "relative_std": 0.005921409531305054
+    },
+    "lift_sustained_2s_rate": {
+      "mean": 0.065625,
+      "std": 0.015687375497513915,
+      "n_seeds": 5,
+      "per_seed": [
+        0.040625,
+        0.075,
+        0.0875,
+        0.059375,
+        0.065625
+      ],
+      "relative_std": 0.2390457218668787
+    },
+    "dropped_after_lift_rate": {
+      "mean": 0.14250000000000002,
+      "std": 0.004238956239453287,
+      "n_seeds": 5,
+      "per_seed": [
+        0.15,
+        0.14375,
+        0.1375,
+        0.140625,
+        0.140625
+      ],
+      "relative_std": 0.02974706132949675
+    },
+    "cycle_time_s.mean": {
+      "mean": 1.785793578721551,
+      "std": 0.09517711675117192,
+      "n_seeds": 5,
+      "per_seed": [
+        1.8014516129032259,
+        1.7396761133603238,
+        1.9631075697211156,
+        1.693684210526316,
+        1.7310483870967743
+      ],
+      "relative_std": 0.05329681878423439
+    },
+    "grip_at_liftoff.mean": {
+      "mean": 0.47081059677722764,
+      "std": 0.017282656562302615,
+      "n_seeds": 5,
+      "per_seed": [
+        0.44632433275908034,
+        0.4957184619331942,
+        0.45901675989415736,
+        0.4824006860128862,
+        0.47059274328681994
+      ],
+      "relative_std": 0.03670829985689598
+    },
+    "grasp_slip_m.mean": {
+      "mean": 0.14022453177329974,
+      "std": 0.0039926508934409015,
+      "n_seeds": 5,
+      "per_seed": [
+        0.14666848632180138,
+        0.13797896665009046,
+        0.1373937433285098,
+        0.14301856562345722,
+        0.1360628969426399
+      ],
+      "relative_std": 0.02847326956952011
+    },
+    "min_tip_sdf_m.mean": {
+      "mean": -0.03150768173974939,
+      "std": 0.00029147399291334165,
+      "n_seeds": 5,
+      "per_seed": [
+        -0.03101200679084286,
+        -0.03134792700875551,
+        -0.03164326574187726,
+        -0.03177341094124131,
+        -0.03176179821603
+      ],
+      "relative_std": 0.009250886666968727
+    },
+    "action_rate_rms": {
+      "mean": 0.7037536090714936,
+      "std": 0.020971620564606868,
+      "n_seeds": 5,
+      "per_seed": [
+        0.6732611369742985,
+        0.7250756759944963,
+        0.7294417483068988,
+        0.6924678057658773,
+        0.6985216783158972
+      ],
+      "relative_std": 0.029799663254695127
+    },
+    "action_accel_rms": {
+      "mean": 0.9015634625051707,
+      "std": 0.036523294461226125,
+      "n_seeds": 5,
+      "per_seed": [
+        0.8446307847622742,
+        0.9396833036975863,
+        0.9416482764937583,
+        0.8824935458924152,
+        0.8993614016798197
+      ],
+      "relative_std": 0.04051106325864071
+    },
+    "motion_quality.arm.joint_jerk_rms": {
+      "mean": 1977.9993111247982,
+      "std": 108.93620381938699,
+      "n_seeds": 5,
+      "per_seed": [
+        1952.642740669522,
+        1980.144808549009,
+        1877.5690049104096,
+        1896.7150009200052,
+        2182.9250005750464
+      ],
+      "relative_std": 0.055073934154931496
+    },
+    "motion_quality.arm.joint_accel_rms": {
+      "mean": 24.70652126447971,
+      "std": 1.1198439973091283,
+      "n_seeds": 5,
+      "per_seed": [
+        24.492295493557563,
+        24.696761626565333,
+        23.592370244044464,
+        23.94596926519898,
+        26.80520969303222
+      ],
+      "relative_std": 0.0453258467803444
+    },
+    "motion_quality.arm.limit_violation_rate": {
+      "mean": 0.02434486607142857,
+      "std": 0.005302559493031313,
+      "n_seeds": 5,
+      "per_seed": [
+        0.016436383928571427,
+        0.025018973214285714,
+        0.0330625,
+        0.024098214285714285,
+        0.023108258928571428
+      ],
+      "relative_std": 0.21781017309659637
+    },
+    "motion_quality.hand.joint_jerk_rms": {
+      "mean": 1397.1670160300387,
+      "std": 52.07203394105887,
+      "n_seeds": 5,
+      "per_seed": [
+        1364.880121201817,
+        1383.6104295264902,
+        1365.529176483175,
+        1371.3761781728836,
+        1500.4391747658274
+      ],
+      "relative_std": 0.037269727486852824
+    },
+    "motion_quality.hand.joint_accel_rms": {
+      "mean": 22.7233107043004,
+      "std": 0.3716830262839975,
+      "n_seeds": 5,
+      "per_seed": [
+        22.62558424172283,
+        22.489359371636166,
+        22.59735324435439,
+        22.449198228657586,
+        23.45505843513103
+      ],
+      "relative_std": 0.01635690463950116
+    },
+    "motion_quality.hand.limit_violation_rate": {
+      "mean": 0.012321354166666666,
+      "std": 0.000985995552085626,
+      "n_seeds": 5,
+      "per_seed": [
+        0.01131640625,
+        0.01173828125,
+        0.011653645833333334,
+        0.012938802083333333,
+        0.013959635416666666
+      ],
+      "relative_std": 0.08002331064819725
+    }
+  },
+  "high_variance_flags": [
+    {
+      "metric": "lift_sustained_2s_rate",
+      "relative_std": 0.2390457218668787
+    },
+    {
+      "metric": "motion_quality.arm.limit_violation_rate",
+      "relative_std": 0.21781017309659637
+    }
+  ]
+}

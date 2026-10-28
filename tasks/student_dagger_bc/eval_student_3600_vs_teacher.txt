@@ -1,0 +1,114 @@
+============================================================
+[DEBUG LOOP] seed=0
+============================================================
+[DEBUG R00] rollout start seed=0
+[DEBUG R01] BEFORE env.reset()
+Setting seed: 0
+[DEBUG R02] AFTER env.reset()
+[DEBUG R03] reset_history(None)
+[DEBUG R04] BEFORE first act()
+[DEBUG R04] obs type = <class 'dict'>
+[DEBUG R04] obs keys = ['teacher', 'student', 'policy', 'vision']
+[DEBUG R04] student obs shape = (64, 36)
+[DEBUG R04] rgb shape = (64, 240, 424, 3)
+[DEBUG R05] AFTER first act(); action shape=(64, 9)
+[DEBUG R06] action after clamp shape=(64, 9)
+[DEBUG R07] AFTER first env.step()
+2026-09-16T08:35:26Z [39,456ms] [Warning] [carb] Client gpu.foundation.plugin has acquired [gpu::unstable::IMemoryBudgetManagerFactory v0.1] 100 times. Consider accessing this interface with carb::getCachedInterface() (Performance warning)
+[DEBUG R08] rollout finished
+[student seed 0] SR=0.809 scratch=0.809 jerk=9.194
+[DEBUG R00] rollout start seed=0
+[DEBUG R01] BEFORE env.reset()
+Setting seed: 0
+[DEBUG R02] AFTER env.reset()
+[DEBUG R04] BEFORE first act()
+[DEBUG R04] obs type = <class 'dict'>
+[DEBUG R04] obs keys = ['teacher', 'student', 'policy', 'vision']
+[DEBUG R04] student obs shape = (64, 36)
+[DEBUG R04] rgb shape = (64, 240, 424, 3)
+[DEBUG R05] AFTER first act(); action shape=(64, 9)
+[DEBUG R06] action after clamp shape=(64, 9)
+[DEBUG R07] AFTER first env.step()
+[DEBUG R08] rollout finished
+[teacher seed 0] SR=0.996 jerk=11.699
+
+============================================================
+[DEBUG LOOP] seed=1
+============================================================
+[DEBUG R00] rollout start seed=1
+[DEBUG R01] BEFORE env.reset()
+Setting seed: 1
+[DEBUG R02] AFTER env.reset()
+[DEBUG R03] reset_history(None)
+[DEBUG R04] BEFORE first act()
+[DEBUG R04] obs type = <class 'dict'>
+[DEBUG R04] obs keys = ['teacher', 'student', 'policy', 'vision']
+[DEBUG R04] student obs shape = (64, 36)
+[DEBUG R04] rgb shape = (64, 240, 424, 3)
+[DEBUG R05] AFTER first act(); action shape=(64, 9)
+[DEBUG R06] action after clamp shape=(64, 9)
+[DEBUG R07] AFTER first env.step()
+[DEBUG R08] rollout finished
+[student seed 1] SR=0.762 scratch=0.762 jerk=9.086
+[DEBUG R00] rollout start seed=1
+[DEBUG R01] BEFORE env.reset()
+Setting seed: 1
+[DEBUG R02] AFTER env.reset()
+[DEBUG R04] BEFORE first act()
+[DEBUG R04] obs type = <class 'dict'>
+[DEBUG R04] obs keys = ['teacher', 'student', 'policy', 'vision']
+[DEBUG R04] student obs shape = (64, 36)
+[DEBUG R04] rgb shape = (64, 240, 424, 3)
+[DEBUG R05] AFTER first act(); action shape=(64, 9)
+[DEBUG R06] action after clamp shape=(64, 9)
+[DEBUG R07] AFTER first env.step()
+[DEBUG R08] rollout finished
+[teacher seed 1] SR=0.988 jerk=12.362
+
+============================================================
+[DEBUG LOOP] seed=2
+============================================================
+[DEBUG R00] rollout start seed=2
+[DEBUG R01] BEFORE env.reset()
+Setting seed: 2
+[DEBUG R02] AFTER env.reset()
+[DEBUG R03] reset_history(None)
+[DEBUG R04] BEFORE first act()
+[DEBUG R04] obs type = <class 'dict'>
+[DEBUG R04] obs keys = ['teacher', 'student', 'policy', 'vision']
+[DEBUG R04] student obs shape = (64, 36)
+[DEBUG R04] rgb shape = (64, 240, 424, 3)
+[DEBUG R05] AFTER first act(); action shape=(64, 9)
+[DEBUG R06] action after clamp shape=(64, 9)
+[DEBUG R07] AFTER first env.step()
+[DEBUG R08] rollout finished
+[student seed 2] SR=0.793 scratch=0.793 jerk=9.215
+[DEBUG R00] rollout start seed=2
+[DEBUG R01] BEFORE env.reset()
+Setting seed: 2
+[DEBUG R02] AFTER env.reset()
+[DEBUG R04] BEFORE first act()
+[DEBUG R04] obs type = <class 'dict'>
+[DEBUG R04] obs keys = ['teacher', 'student', 'policy', 'vision']
+[DEBUG R04] student obs shape = (64, 36)
+[DEBUG R04] rgb shape = (64, 240, 424, 3)
+[DEBUG R05] AFTER first act(); action shape=(64, 9)
+[DEBUG R06] action after clamp shape=(64, 9)
+[DEBUG R07] AFTER first env.step()
+[DEBUG R08] rollout finished
+[teacher seed 2] SR=0.992 jerk=11.522
+[DEBUG AGG] aggregating
+[DEBUG SAVE] writing /workspace/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/student_eval_results/eval_student_3600_vs_teacher.json
+[DEBUG SAVE] JSON written
+
+| policy | SR pooled | Wilson 95% | SR ± std(seed) | jerk RMS | limit viol |
+|---|---:|---|---:|---:|---:|
+| student | 0.788 | [0.757, 0.815] | 0.788 ± 0.019 | 9.165 | 0.0174 |
+| teacher | 0.992 | [0.983, 0.996] | 0.992 ± 0.003 | 11.861 | 0.0006 |
+
+teacher-student SR gap = +0.204
+
+JSON: /workspace/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/student_eval_results/eval_student_3600_vs_teacher.json
+[DEBUG CLOSE 00] env.close()
+[DEBUG CLOSE 01] env closed
+[DEBUG APP] closing SimulationApp

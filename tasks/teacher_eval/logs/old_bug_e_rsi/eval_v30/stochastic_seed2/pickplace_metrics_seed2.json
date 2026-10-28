@@ -1,0 +1,59 @@
+{
+  "provenance": {
+    "checkpoint": "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/checkpoints_teacher/teacher_v30/model_17400.pt",
+    "task": "Isaac-PickPlace-G1-InspireFTP-Teacher-Flat-v0",
+    "eval_config": "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/teacher_eval/pickplace_eval_stochastic.yaml",
+    "eval_seed": 2,
+    "num_envs": 16,
+    "timestamp": "2026-08-31T12:20:53"
+  },
+  "num_episodes": 305,
+  "phase_success_rate": {
+    "near": 1.0,
+    "touch": 0.980327868852459,
+    "thumb_grasp": 0.9508196721311475,
+    "lift": 0.9836065573770492,
+    "release": 0.8426229508196721,
+    "success": 0.8131147540983606
+  },
+  "lift_sustained_2s_rate": 0.1180327868852459,
+  "dropped_after_lift_rate": 0.15081967213114755,
+  "termination_breakdown": {
+    "time_out": 0.9967213114754099,
+    "object_dropping": 0.003278688524590164
+  },
+  "cycle_time_s": {
+    "mean": 1.8861290322580644,
+    "std": 0.3779501368319921,
+    "n": 248
+  },
+  "grip_at_liftoff": {
+    "mean": 0.7502790474891663,
+    "std": 0.2116895957541506,
+    "n": 300
+  },
+  "grasp_slip_m": {
+    "mean": 0.17995507618412376,
+    "std": 0.07542273368031818,
+    "n": 300
+  },
+  "min_tip_sdf_m": {
+    "mean": -0.025868230771090163,
+    "std": 0.004560211981794519,
+    "n": 305
+  },
+  "motion_quality": {
+    "arm": {
+      "joint_accel_rms": 15.900685848239718,
+      "joint_jerk_rms": 1231.1573588877998,
+      "limit_violation_rate": 0.023037477899023093
+    },
+    "hand": {
+      "joint_accel_rms": 16.737268961652045,
+      "joint_jerk_rms": 1070.6469726706755,
+      "limit_violation_rate": 0.004349502021085969
+    }
+  },
+  "action_rate_rms": 0.5699160542111442,
+  "action_accel_rms": 0.742677487895599
+}

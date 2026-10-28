@@ -1,0 +1,805 @@
+% =============================================================================
+%  CHAPTER: METHODOLOGY -- CONDENSED VERSION
+%  Target: ~45-50% of original length (original ~25,350 words).
+%  All \label{} anchors referenced from Background, Discussion, Experiments/Results,
+%  Conclusion, and Appendix C are preserved exactly (verified by grep against those
+%  chapters before condensing): sec:method-problem, sec:method-design, sec:method-simenv
+%  (+ subsecs), sec:method-teacher (+ subsecs: method-teacher-spaces, method-teacher-dexterity,
+%  method-teacher-ppo, method-teacher-regularization, method-teacher-stability,
+%  method-teacher-rsi, method-teacher-dr), sec:method-demo, sec:method-student
+%  (+ subsecs: method-student-augment, method-student-dagger-input, method-student-depth,
+%  method-student-dinov3, method-student-dagger [+ -loss, -head, -config],
+%  method-student-act [+ -loss, -input, -loss-obj, -config]), sec:method-transfer
+%  (+ subsecs: method-transfer-simsim, method-transfer-sysid, method-transfer-camera,
+%  subsec:method-transfer-real, subsec:kinesthetic-act, sec:method-student-teleop),
+%  sec:method-xai (+ subsecs). eq:method-gated-reward is kept verbatim (externally
+%  \eqref'd by Experiments/Results). Cuts applied:
+%   - Removed ~265 lines of commented-out (%) dead draft material: an earlier,
+%     superseded ACT subsection, the full Diffusion-Policy track (never implemented,
+%     explicitly dropped from the active text already), and duplicate commented
+%     paragraphs -- none of this rendered in the original PDF, so removing it does
+%     not change the compiled page count, only the source's readability.
+%   - DINOv3 lineage (DINO->DINOv2->DINOv3 pretraining objectives, with their
+%     defining equations): moved to Chapter~\ref{ch:background} (Section
+%     sec:bgmin-cv, subsection "Self-Supervised Pretraining: DINO and DINOv3"),
+%     which previously covered this only in prose with no equations -- the
+%     equations were not actually duplicated there, so they are now given in
+%     full in Background (the right place for foundational technique math,
+%     consistent with how this chapter already treats PPO/GAE), while this
+%     chapter keeps only the architecture/forward-pass and the task-specific
+%     justification, recalling the math by reference instead of re-deriving it.
+%   - Exploratory side-branches (kinesthetic-ACT, VLM-guided FSM, scripted
+%     Mimic/SkillGen, live teleoperation infrastructure): kept at essentially
+%     their original length and level of detail, per explicit instruction --
+%     this is the author's own exploratory engineering work, not background
+%     survey material, and is not a heavy-cut target the way Background's or
+%     the Unitree appendix's survey sections are.
+%   - Factual correction (author-provided): the Mimic/SkillGen paragraph
+%     originally conflated two separate things. The 6/50 (12%) success figure
+%     belongs only to the scripted Differential-IK seed generation for the
+%     RSI reference buffer (Section~\ref{sec:method-teacher-rsi}) -- those 6
+%     surviving seeds were sufficient for RSI's own needs. Separately, the
+%     attempt to augment those seeds with Isaac Lab Mimic/SkillGen failed to
+%     produce ANY usable demonstration at all (not a degraded 6/50-style
+%     partial result), because of an integration mismatch between
+%     Mimic/SkillGen and the action space used by the seed-generation scripts
+%     -- not because of the Diff-IK wrist-orientation issue. Corrected
+%     accordingly in Section~\ref{sec:method-student-teleop}.
+%   - PPO stability/regularization and ACT architecture sections: prose tightened,
+%     all defining equations and both algorithms kept, since Experiments/Results
+%     and Discussion build directly on this material.
+% =============================================================================
+This chapter presents the methodology developed to address the vision-based dexterous manipulation task introduced in Chapter~\ref{chap:introduction}: a unimanual pick-and-place task in which the Unitree G1 humanoid robot must grasp an object placed on a table and place it into a container on the same table, using its left arm and the left Inspire RH56DFTP dexterous hand. The task is unimanual by necessity rather than by design: partway through this work, the right Inspire RH56DFTP hand was found to have a factory defect on its internal control board, making it permanently unusable; the originally intended bimanual setting was therefore reduced to a single arm-hand pair, a constraint discussed further in Section~\ref{sec:method-design}.
+
+Learning this task directly through reinforcement learning on the physical robot, or from raw pixel observations in general, is impractical: exploration is highly sample-inefficient, and it also risks damaging the robot and its hand. For this reason, a teacher-student approach is adopted, combining privileged reinforcement learning with vision-based imitation learning.
+
+At the outset of this work, no real demonstration data for this task were available. Teleoperation-based data collection only became a viable option in the final month of the project, once the necessary hardware and calibration procedure were identified; unfortunately, this window coincided with the onset of the left-hand actuator failure (Section~\ref{sec:results-hardware-faults}), which prevented us from acting on it within the project timeline (Section~\ref{sec:method-design}). A privileged, PPO-based~\cite{schulman2017ppo} reinforcement learning teacher policy is therefore trained first, using full simulation state; this teacher is then used to generate a large amount of synthetic demonstrations, on top of which the vision-based student policies presented in the second half of this chapter are trained. Both student strategies explored in this work -- online distillation and offline imitation learning -- consequently inherit any residual sim-to-real gap present in the teacher's synthetic data. This gap is explicitly targeted already at the teacher level, through domain randomization~\cite{tobin2017domainrandomization} and system identification of the robot and of the Inspire hand (Sections~\ref{sec:method-teacher-dr} and~\ref{subsec:method-transfer-real}), and further mitigated at the student level through visual data augmentation (Section~\ref{sec:method-student-augment}). Real robot data, when available, is instead reserved for a complementary role: either as a target for domain adaptation of the sim-trained policies, or, within a teleoperation-based pipeline, as direct supervised training data (Section~\ref{sec:method-student-teleop}).
+
+The choice of a vision-based student policy is further motivated by the deployment target of this work: the final policy must run on board on a NVIDIA Jetson Orin NX edge computer within a tight control budget (50\,Hz, i.e.\ less than 20\,ms per control step), where privileged quantities such as the full object pose are not observable. A single RGB camera mounted on the robot's head is instead used as the student's main perception channel.
+
+The teacher policy is trained using the AGILE framework (built on Isaac Lab~\cite{mittal2025isaaclab} and RSL-RL~\cite{schwarke2025rslrl}), adopted not for its whole-body control capabilities, which are not relevant to this fixed-base manipulation setting, but for its algorithmic toolbox (e.g., L2C2 regularization, online reward normalization) and its direct applicability to closely related loco-manipulation tasks validated in simulation~\cite{zhao2026agilecomprehensiveworkflowhumanoid}. Several design choices in the resulting pipeline -- Reference State Initialization (RSI)~\cite{peng2018deepmimic}, a DAgger-BC~\cite{ross2011dagger} mixing coefficient of $\alpha = 0.5$, and a three-component domain randomization scheme -- follow the VIRAL framework~\cite{viral25}, adapted here to the AGILE setup and to the Inspire RH56DFTP hand used in this work.
+
+The remainder of the chapter is organized as follows. Section~\ref{sec:method-problem} formalizes the task as a POMDP and defines the privileged and student observation and action spaces. Section~\ref{sec:method-design} discusses the main simplifications and constraints adopted in this work. Section~\ref{sec:method-simenv} describes the simulation environment and digital-twin asset pipeline. Section~\ref{sec:method-teacher} details the teacher policy: reward design, RSI, and domain randomization. Section~\ref{sec:method-student} presents the shared visual data augmentation pipeline and the two student strategies explored -- DAgger-BC~\cite{ross2011dagger} (online distillation) and ACT~\cite{zhao2023act} (offline, CVAE-based imitation learning). Section~\ref{sec:method-transfer} covers sim-to-sim validation, system identification, and real-robot deployment. Section~\ref{sec:method-xai} defines the explainability methodology applied to the student backbones, used in Chapter~\ref{chap:experiments_results} to inspect what visual evidence the students rely on.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+      font=\small,
+      box/.style={draw, rounded corners, align=center, inner sep=5pt},
+      bg/.style={box, draw=gray!70, fill=gray!8},
+      sim/.style={box, draw=orange!70!black, fill=orange!8},
+      core/.style={box, draw=blue!60!black, fill=blue!6},
+      sub/.style={box, draw=blue!50!black, fill=white, font=\footnotesize},
+      alt/.style={box, draw=gray!60, fill=gray!5, dashed, font=\footnotesize},
+      eval/.style={box, draw=teal!70!black, fill=teal!7},
+      dep/.style={box, draw=black!70, fill=black!5},
+      arr/.style={-Stealth, thick},
+      dashedarr/.style={-Stealth, dashed, gray!60, thick}
+    ]
+
+    % background
+    \node[bg, minimum width=9cm, minimum height=1.1cm] (bg) at (0,10.45)
+    {Background: Physical AI survey\\ \& dexterous (vision-based) manipulation learning};
+
+    % simulation setup
+    \node[sim, minimum width=9cm, minimum height=1.1cm] (sim) at (0,8.85)
+    {Simulation setup: IsaacLab / Isaac Sim\\scene, digital-twin assets, domain randomization};
+
+    % teacher-student core container
+    \node[core, minimum width=9cm, minimum height=3.6cm] (corebox) at (0,6.0) {};
+    \node[font=\bfseries\small] (coretitle) at (0,7.45) {Teacher--Student pipeline};
+
+    \node[sub, minimum width=5cm, minimum height=0.9cm] (teacher) at (0,6.6)
+    {Teacher\\(PPO, privileged RL)};
+    \node[sub, minimum width=3.7cm, minimum height=0.9cm] (studA) at (-2.1,5.3)
+    {Student: DAgger-BC\\(online distillation)};
+    \node[sub, minimum width=3.7cm, minimum height=0.9cm] (studB) at (2.1,5.3)
+    {Student: ACT\\(offline, CVAE)};
+
+    % alternative routes
+    \node[alt, minimum width=4.4cm, minimum height=2.6cm] (alt) at (9.0,6.0)
+    {Alternative routes\\(exploratory)\\[3pt]
+    kinesthetic+ACT, VLM+FSM,\\ MimicGen/SkillGen, teleoperation};
+
+    % evaluation
+    \node[eval, minimum width=9cm, minimum height=1.1cm] (eval) at (0,3.15)
+    {Evaluation\\multi-seed protocol, metrics, sim-to-sim gate};
+
+    % deployment
+    \node[dep, minimum width=9cm, minimum height=1.1cm] (dep) at (0,1.55)
+    {Deployment: PT $\to$ ONNX $\to$ TensorRT\\Jetson Orin NX, 50\,Hz edge inference};
+
+    % arrows
+    \draw[arr] (bg.south) -- (sim.north);
+    \draw[arr] (sim.south) -- (corebox.north);
+    \draw[arr] (teacher.south) -- (studA.north);
+    \draw[arr] (teacher.south) -- (studB.north);
+    \draw[arr] (corebox.south) -- (eval.north);
+    \draw[arr] (eval.south) -- (dep.north);
+    \draw[dashedarr] (corebox.east) -- (alt.west);
+
+  \end{tikzpicture}
+  \caption[Overall thesis pipeline.]{Overall pipeline of this work: background survey informing the simulated digital twin (IsaacLab/Isaac Sim), the teacher--student core (privileged PPO teacher distilled into two vision-based student tracks), the exploratory alternative routes pursued alongside it (Section~\ref{sec:method-design}), multi-seed evaluation, and the PT$\to$ONNX$\to$TensorRT edge-deployment path to the Jetson Orin NX.}
+  \label{fig:method-pipeline}
+\end{figure}
+
+\section{Problem Formulation}
+\label{sec:method-problem}
+
+This instantiates, for the teacher policy, the general Physical AI agent--environment framing introduced in Section~\ref{sec:physical_ai}. The task is formalized as a Partially Observable Markov Decision Process (POMDP), instantiating the general formulation of Section~\ref{sec:bgmin-rl}: the tuple $(\mathcal{S}, \mathcal{A}, \mathcal{O}, T, R, \Omega, \gamma)$, with $\mathcal{S}$ the state space, $\mathcal{A}$ the action space, $\mathcal{O}$ the observation space, $T(s_{t+1}\mid s_t, a_t)$ the transition dynamics, $R$ the reward, $\Omega(o_t\mid s_t)$ the observation model, and $\gamma\in[0,1)$ the discount factor. The teacher and the student operate on the \emph{same} underlying state, dynamics, action space, and success criterion; they differ only in the observation model $\Omega$, the crux of the teacher-student asymmetry exploited in this work.
+
+\paragraph{State.} The full simulation state $s_t\in\mathcal{S}$ collects the joint positions and velocities of the controlled left arm and hand, the object's $\mathrm{SE}(3)$ pose and spatial velocity, the container pose, and per-fingertip contact information. These quantities are not equally ``privileged'': the object pose is privileged in the strict sense (unobservable on the real robot without a perception system beyond the single RGB camera), whereas per-fingertip contact is in principle measurable on the real hand -- it is withheld from the student as a deliberate scope decision (Section~\ref{sec:method-design}), kept only in the teacher's privileged channel and in the reward (Section~\ref{sec:method-teacher-ppo}).
+
+\paragraph{Privileged observation.} The teacher observes $o^{\text{priv}}_t = \Omega^{\text{priv}}(s_t)$, exposing ground-truth object pose, goal region, and contact state, plus proprioception. Because $\Omega^{\text{priv}}$ is near-complete, the teacher problem is close to fully observed, which is what allows RL to solve it sample-efficiently (Section~\ref{sec:method-teacher}).
+
+\paragraph{Student observation.} The student observes only real-robot-available quantities: an RGB frame $I_t$ from the head camera and proprioception $q_t$ (controlled joint positions). $o^{\text{stud}}_t = \Omega^{\text{stud}}(s_t) = [\,\psi(I_t),\, q_t\,]$, where $\psi(\cdot)$ is a frozen visual encoder (Section~\ref{sec:method-student-augment}). The object pose is \emph{not} part of $o^{\text{stud}}_t$; the student must infer task-relevant geometry from pixels.
+
+\paragraph{Action.} The action $a_t\in\mathcal{A}$ is shared by teacher and student: a \emph{delta} position target for each controlled arm joint plus a delta on the hand's synergy (grasp-closure) coordinates, rather than an end-effector pose or absolute joint target (rationale in Section~\ref{sec:method-design}). Dimensionality and the arm/hand split are given in Sections~\ref{sec:method-teacher-spaces} and~\ref{sec:method-teacher-dexterity}; the same interface is reused unchanged by both students, guaranteeing that any policy drives the robot through the identical low-level PD controller used by the teacher.
+
+\paragraph{Success criterion.} An episode succeeds when the object comes to rest inside the container's goal region: horizontal position within radius $r_{\text{goal}}$ of the container centre, height matching the resting height within tolerance, hand released (no contact), and velocity below a settling threshold. The container walls are simulated as collision geometry, so reaching the resting height inside the goal region physically requires clearing the rim -- success is enforced by the geometry, not by a bookkeeping flag. Numeric thresholds, and the fact that the reported success rate is measured under \emph{cold-start} conditions (RSI disabled, domain randomization active) for direct comparability with VIRAL, are given in Chapter~\ref{chap:experiments_results}.
+
+\section{Design Choices and System Constraints}
+\label{sec:method-design}
+
+This section states the simplifications adopted and the constraints that motivate them; none are results, they are the boundary conditions within which every later choice is made.
+
+\paragraph{Unimanual, single-hand setting.} The intended setting was bimanual. Partway through the work the right Inspire RH56DFTP hand failed at its internal control board, a fault that could not be repaired within the project timeline. The task was reduced to the left arm and hand only -- a hardware-imposed constraint, not a methodological simplification, and the single largest deviation from the VIRAL reference, which operates a dexterous hand inside a bimanual, whole-body locomotion loop. At the time of writing the left hand has itself become unreachable over its network interface, currently preventing any real-robot deployment of the trained policies on the hand; the incident is logged in Chapter~\ref{chap:experiments_results}, Section~\ref{sec:results-hardware-faults}, and its consequences discussed in Chapter~\ref{chap:discussion}.
+
+\paragraph{Fixed-base upper body.} The lower body is not controlled: the policy commands only the left arm and hand. This isolates manipulation from whole-body balance, out of scope for a tabletop task, and keeps the action space small. On this G1 EDU unit, locomotion and balance are governed by Unitree's own onboard locomotion computer, separate from the Jetson Orin NX this work's software runs on; it executes the manufacturer's proprietary stabilization/gait stack and is not exposed for modification~\cite{westonG1robot,unitreeG1Architecture}. Taking it over requires an explicit debug mode disabling Unitree's own balance controller -- unwarranted for a task that does not require relocation. Restricting the policy to the upper body lets it coexist with, rather than replace, the manufacturer's locomotion stack.
+
+\paragraph{Waist excluded from the action space.} For a related reason, the waist is left to the manufacturer's own high-level control stack, which uses it as part of its own postural balance behaviour~\cite{westonG1robot,unitreeSDK2py}; commanding it independently would contend with that authority rather than cooperate with it, on a smaller scale repeating the same conflict avoided for the legs. Since the task does not require torso reorientation, the arm/hand action space stays within the SDK interface exposed for that purpose.
+
+\paragraph{Delta joint-space action interface.} Arm and hand are commanded through delta (relative) position targets, tracked by the same low-level PD controllers used throughout (Section~\ref{subsec:method-transfer-real}), rather than absolute targets or an end-effector/IK interface. Two reasons motivate this. First, compatibility with Reference State Initialization (Section~\ref{sec:method-teacher-rsi}): under an absolute convention a zero action means ``return to a fixed default pose,'' so an episode seeded partway through the task spends its first step fighting its own reset; under delta, zero action means ``hold position,'' matching what an RSI-seeded state requires. Second, VIRAL's own ablation on the same platform found a delta action space necessary for its RL teacher to solve loco-manipulation reliably at all~\cite{viral25}; the same convention is adopted here for the arm and, analogously, for the hand's synergy coordinates. This interface is shared unchanged by teacher and both students and is also the deployment interface: joint targets go directly through \texttt{unitree\_sdk2\_python}'s low-level API~\cite{unitreeSDK2py}, with no Cartesian/IK conversion layer.
+
+\paragraph{Compute and time budget as a design driver.} Available compute is a single workstation-class GPU per track (RTX~A4000 for teacher training, L40S for online DAgger-BC, A100 for offline ACT), rather than the 16-to-64-GPU clusters used by the reference frameworks. Together with the thesis deadline, this favours a small number of well-controlled, one-variable-at-a-time runs with kill criteria fixed \emph{before} each run, rather than large hyperparameter sweeps. The budget also reinforces the use of frozen pretrained visual backbones (Section~\ref{sec:method-student-dinov3}), but only as a secondary benefit: that choice is motivated primarily by the primary objective of deploying the policy on the onboard Jetson of the Unitree~G1, and secondarily by the risk of heavy overfitting on a few hundred synthetic episodes. Freezing additionally removes backbone training from the iteration loop.
+Taken together, the absence of real demonstration data and the edge-class deployment ceiling are what make a teacher-student architecture -- rather than, e.g., direct real-robot RL or a heavier end-to-end policy -- the viable choice for this task.
+
+\paragraph{Deployment ceiling.} The final policy must run on a Jetson Orin NX (16\,GB) at 50\,Hz ($<20$\,ms/step), exported through TensorRT in FP16. This is why the student perceives through a single RGB camera and a lightweight frozen encoder rather than a larger, more demanding perception module, and it drives the precision choice of Section~\ref{subsec:method-transfer-real}.
+
+\paragraph{Relation to VIRAL and AGILE.} The pipeline deliberately follows the VIRAL recipe~\cite{viral25} -- privileged PPO teacher, RSI, delta joint-space actions, DAgger-BC distillation with $\alpha=0.5$, three-axis domain randomization -- because VIRAL demonstrates this recipe on the same G1 platform with a different three-finger hand and reports the ablations that make it a defensible baseline. Whole-body control, reward infrastructure, and the training loop come from WBC-AGILE~\cite{zhao2026agilecomprehensiveworkflowhumanoid}, the framework the teacher is actually trained in. Adaptations made here: unimanual rather than bimanual (hardware failure); single GPU per track rather than a cluster; the Inspire RH56DFTP hand, whose effort limits and kinematics are re-derived; and an offline imitation learning track, ACT (Section~\ref{sec:method-student-act}), added on top of the recipe -- neither VIRAL nor AGILE considers offline imitation learning. The \emph{rationale} for adopting and adapting VIRAL/AGILE is design justification and belongs here; the \emph{quantitative} comparison against VIRAL's reported numbers belongs to Chapter~\ref{chap:experiments_results}. This adaptation is a choice about \emph{how} to implement the pipeline, not the source of the task's own scope: studying one task and one primary training strategy in depth follows from the compute/time budget above, and is revisited in Chapter~\ref{chap:discussion} against what a wider study would require.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/methodology/agile_overview.png}
+  \caption[AGILE's four-stage learning workflow.]{Overview of the AGILE learning workflow~\cite{zhao2026agilecomprehensiveworkflowhumanoid}: prepare-training (USD/config verification, debug GUIs), batch cloud training with reproducible logging, evaluation via motion metrics and automated reports, and deployment via policy/IO-descriptor export for Sim2Sim/Sim2Real. Adapted here to the task, hardware, and constraints of Section~\ref{sec:method-design}; concrete use of the prepare-training stage is reported in Section~\ref{sec:results-teacher-setup}.}
+  \label{fig:method-agile-workflow}
+\end{figure}
+
+\paragraph{Learning paradigms considered and left aside.} Teacher-student distillation is the one paradigm pursued to completion; it was not the only one considered. Three further routes were examined at the design stage and set aside without implementation, in every case for incompatibility with the deployment ceiling above or, for Diffusion Policy, the time budget -- not a judgement against the paradigm. Fine-tuning a Vision Language Action foundation model (GR00T N1.7) directly on this task's demonstrations was explored, but a model in this parameter range cannot be exported within the 50\,Hz/$<$20\,ms budget; it could at most serve as a further offline teacher or demonstration oracle, not the deployed student. NVIDIA Cosmos, as a World Action Model, was set aside for the same reason: a model of this scale cannot be trained to convergence within this project's single-GPU budget. Diffusion Policy~\cite{chi2023diffusionpolicy} was considered as a second offline paradigm alongside ACT; not implemented, since its $K$-sequential-step inference is markedly more expensive per chunk than ACT's single decoder pass and less straightforward to compile through TensorRT within budget -- a natural extension of the offline track for future work. A fourth route -- augmenting scripted Differential-IK seed demonstrations with Isaac Lab Mimic/SkillGen -- was, unlike the three above, carried through to prototype stage; its abandonment follows from empirical evidence gathered during implementation, reported together with the other exploratory pipelines in Section~\ref{sec:method-student-teleop}. Chapter~\ref{chap:background} situates all four routes within the broader landscape of learning paradigms for humanoid manipulation; Chapter~\ref{chap:discussion} returns to them as directions enabled by, rather than precluded by, the pipeline developed here.
+
+\section{Simulation Environment and Digital Twin}
+\label{sec:method-simenv}
+
+All training and validation are carried out in simulation, on a digital twin of the robot and tabletop scene built to match the physical setup as closely as the task requires. This section states the design decisions later chapters depend on; the specific tooling is listed as part of the experimental setup in Chapter~\ref{chap:experiments_results}.
+
+\subsection{Scene and Asset Modeling}
+\label{sec:method-simenv-assets}
+
+The manipulated object and the container are modeled from CAD, matching the physical items, including the container's open-top geometry. The container is modeled as a thin-walled open box with its interior cavity represented explicitly, rather than as a solid primitive: a solid bounding box would let a signed-distance reward reward fingers reaching \emph{into} a filled volume where no contact force exists, systematically training bad grasps. Object/container placements and the goal region are calibrated against replayed simulation data rather than nominal CAD bounding boxes, since the two do not coincide.
+
+\subsection{Robot Description and Camera Attachment}
+\label{sec:method-simenv-robot}
+
+The robot description is restricted to the controlled left arm and hand plus the fixed torso, cross-checked against a visual rendering of the kinematic chain before training to catch frame/orientation mismatches early. The Intel RealSense D435i (only RGB used by the main tracks; Section~\ref{sec:method-student-depth} explores depth separately) is attached as a child transform of the torso link, rather than positioned by a runtime pose query at every reset, so it follows the body automatically and cannot drift out of sync.
+
+\section{Teacher Policy: Privileged Reinforcement Learning}
+\label{sec:method-teacher}
+
+The teacher is a privileged policy trained by PPO (recalled in Section~\ref{sec:bgmin-rl}); this section instantiates the privileged state/action spaces (Section~\ref{sec:method-teacher-spaces}) and the task-specific reward (Section~\ref{sec:method-teacher-ppo}), then the two ingredients making training tractable and transferable: Reference State Initialization (Section~\ref{sec:method-teacher-rsi}) and Domain Randomization (Section~\ref{sec:method-teacher-dr}).
+
+\paragraph{Verifying the environment before training (AGILE's prepare stage).} Before any training run, the task's \texttt{env\_cfg} was verified using WBC-AGILE's interactive debug tooling for its \emph{prepare} stage -- joint-control, object-manipulation and reward-visualization GUIs -- intended to catch a misconfiguration in minutes rather than after committing GPU hours. This was followed, adapted to this project's fixed-base, single-arm setting; concrete use of each GUI is reported in Section~\ref{sec:results-teacher-setup}.
+
+\subsection{Privileged Observation and Action Spaces}
+\label{sec:method-teacher-spaces}
+
+The teacher observation $o^{\text{priv}}_t$ concatenates: proprioception; full object pose and spatial velocity in the robot frame; the goal region descriptor; and per-fingertip contact features. The critic additionally receives the randomized physical parameters of the current episode (mass, friction, restitution), following the asymmetric actor-critic pattern: quantities unobservable even in principle by the actor are given to the value function to reduce its variance, without leaking into the deployable policy. The action $a_t$ concatenates delta arm-joint targets and delta hand-synergy coordinates, consistent with Sections~\ref{sec:method-problem} and~\ref{sec:method-design}. Both actor and critic are implemented as separate MLPs over their respective observation groups, sharing hidden-layer sizes but not inputs -- a natural choice given a compact, structured privileged observation rather than a raw image (Section~\ref{sec:bgmin-dl}), and the architecture family inherited unchanged from the AGILE/VIRAL reference pipeline this teacher builds on (Section~\ref{sec:method-design}); Section~\ref{sec:results-teacher-setup} gives layer sizes and activation.
+
+\subsection{Dexterity Scope and Hand Action-Space Reduction}
+\label{sec:method-teacher-dexterity}
+
+\paragraph{Scope of the dexterity claim.} This chapter uses ``dexterous'' in the common robotics sense of operating a multi-fingered anthropomorphic hand, not the stricter sense covering in-hand reorientation or finger gaiting -- capabilities this pick-and-place task does not require. The object is acquired, transported and released without ever changing its grip once formed.
+
+\paragraph{Hardware-level underactuation.} The Inspire RH56DFTP is itself underactuated: its twelve simulated finger/thumb joints are driven by only six physical motors, each finger's intermediate joint mechanically coupled to its proximal joint through an internal tendon. The manufacturer's interface reflects this: six angle-set registers, one per motor, not one per simulated joint~\cite{inspireManual, unitreeInspireHand}. A policy commanding proximal/intermediate joints independently would specify postures the tendon routing cannot realize; the simulated joints are therefore coupled through the same fixed tendon-mimic relationship the hardware imposes.
+
+\paragraph{From six motors to two synergy coordinates.} Even restricted to the six independently drivable motors, this work commands them through only two delta synergy coordinates, $\alpha_{\text{fingers}}, \alpha_{\text{thumb}} \in [0,1]$:
+\begin{equation}
+  q_{g,t} = q_g^{\text{open}} + \alpha_{g,t}\bigl(q_g^{\text{close}} - q_g^{\text{open}}\bigr), \qquad \alpha_{g,t} = \operatorname{clip}\!\bigl(\alpha_{g,t-1} + r_g\cdot\operatorname{clip}(a_{g,t},-1,1),\,0,\,1\bigr),
+  \label{eq:method-hand-synergy}
+\end{equation}
+for $g\in\{\text{fingers},\text{thumb}\}$, with $r_g$ the hardware-derived slew-rate limit (Section~\ref{sec:method-transfer-sysid}). Each coordinate interpolates its motor group between a calibrated open posture and a closed posture set at the joint limit, not a pre-measured contact pose: since a PD controller generates tracking force only from position error, anchoring the target at the true contact pose would give zero grip force, whereas anchoring at the limit leaves $\alpha$ free to choose where contact occurs, and the resulting over-closure margin produces grip force without needing the contact point known in advance.
+
+Two coordinates, not one, are needed because the thumb must reach opposition on a different timing than the other four fingers close -- a sequencing a single shared scalar cannot express. Two is also empirically as far as this reduction can go: driving all six motors independently never produced a grasp within budget, since closing the hand required PPO's exploration noise to draw a large, simultaneously correlated six-dimensional displacement, a combinatorially unlikely event; collapsing to one scalar reproduces the same failure at smaller scale by re-coupling the thumb's timing to the other fingers. Two is therefore the smallest number of independent coordinates consistent with both the deployment interface and this grasp geometry.
+
+\paragraph{Grasp-synergy action-space reduction: motivation and grounding.}This reduction is a coarse instance of a widely studied phenomenon. Santello, Flanders and Soechting~\cite{santello1998posturalsynergies} found the first two principal components of human grasp posture explain over 80\% of observed variance across 57 objects; Ciocarlie and Allen's eigengrasp framework~\cite{ciocarlie2009eigengrasps} plans multi-fingered grasps over as few as two eigengrasp amplitudes; the Pisa/IIT SoftHand~\cite{catalano2014softhand} couples 19 joints to a single actuator mechanically. The Inspire RH56DFTP sits between these extremes, and the two-scalar space adopted here matches its hardware structure directly. This stands in deliberate contrast to work targeting in-hand dexterity, such as Shadow Hand reorientation policy~\cite{andrychowicz2020dexterous}, which commands 20 joints directly (and used a large-scale distributed RL system, not a single GPU) because finger gaiting needs exactly the coordination a low-dimensional synergy forecloses. Beyond this hardware-structure motivation, the reduced action space was also a pragmatic response to reward-engineering and exploration difficulty observed empirically on the full joint-level action space, where PPO failed to converge on a reliable grasp before the synergy reduction was introduced.
+
+\paragraph{Summary.} The teacher and both students learn to time a two-parameter grasp closure against a moving arm trajectory, but neither learns independent within-hand finger coordination or in-hand reorientation. This is the precise sense in which Equation~\eqref{eq:method-hand-synergy}'s action space is dexterous, and the sense in which it deliberately is not; later sections (hand SysID, Section~\ref{sec:method-transfer-sysid}; grasp-quality reward, Section~\ref{sec:method-teacher-ppo}) build on this scope rather than extending it.
+
+\subsection{PPO Formulation and Reward Design}
+\label{sec:method-teacher-ppo}
+
+The teacher is trained with PPO, using the clipped-surrogate objective and GAE-based advantages recalled in Section~\ref{sec:bgmin-rl} (Equations~\eqref{eq:bgmin-ppo}--\eqref{eq:bgmin-advantage}), as implemented in RSL-RL within AGILE. What follows instantiates the reward function $r(s_t,a_t)$.
+
+\paragraph{Dense vs.\ sparse reward.} A purely sparse, terminal-only reward is not learnable within budget: with a redundant arm and multi-fingered hand, undirected exploration is unlikely ever to stumble onto a full pick-transport-release. A dense, shaped reward is adopted, providing continuous gradient along the intended behaviour while still gating the terminal bonus on the true success criterion.
+
+\paragraph{Gated additive structure.} The reward groups $N$ terms by category -- progress, grasp quality, safety/effort --
+\begin{equation}
+  r(s_t, a_t) = \sum_{i=1}^{N} g_i(s_t)\, w_i\, r_i(s_t, a_t),
+  \label{eq:method-gated-reward}
+\end{equation}
+each term active only when its gate $g_i(s_t) \in \{0,1\}$ is satisfied, rather than summed unconditionally as in a telescopic/delta formulation. This is deliberate: telescopic (potential-difference) rewards $r_i \propto \phi(s_t)-\phi(s_{t-1})$ telescope along a trajectory to $\phi(s_{\text{final}})-\phi(s_0)$, carrying an implicit dependence on $s_0$. Under RSI (Section~\ref{sec:method-teacher-rsi}) episodes start from many different reference states, so $\phi(s_0)$ varies and the potential-based signal is ill-defined across the RSI reset distribution. Gated absolute terms evaluate a property of the current state regardless of initialization, and the gate also confines each term to the region of state space where it is meaningful, preventing hovering-attractor and reward-hacking pathologies. Exact weights $w_i$ are given in Chapter~\ref{chap:experiments_results}.
+
+\paragraph{Task decomposition and its origin.} The terms are organized around five physical sub-goals -- reach, grasp, lift, transport, release. This decomposition survives from an earlier, explicit four-stage curriculum (abandoned because RSI needs a reset distribution that does not respect stage boundaries, and every stage-advancement criterion tried was itself a fragile gate, including a weight-ramping bug that silently zeroed a stage's reward for thousands of iterations undetected). What survived the transition to continuous, gated shaping is the five-way decomposition itself, since it is a property of the task, not of any one training scheme.
+
+\paragraph{Reward terms.} Table~\ref{tab:method-reward-terms} summarizes the terms for both variants introduced below, $\mathcal{R}_{\text{gated}}$ and $\mathcal{R}_{\text{min}}$; numeric weights are deferred to Chapter~\ref{chap:experiments_results}. Three principles govern their form: no product of two near-zero factors (vanishing gradient exactly where exploration must escape -- progress terms are additive); physics as the natural gate (dropped where dynamics already make an undesired behaviour impossible, e.g.\ an object only rises if held); and reward the effect, never the command (no term reads the hand-closing command itself, since that is trivially hackable).
+
+\begin{table}[htbp]
+  \centering
+  \caption[Teacher reward terms.]{Teacher reward terms grouped by task decomposition. Full formulas for both reward variants are given in the text; numeric weights $w_i$ are in Chapter~\ref{chap:experiments_results}.}
+  \label{tab:method-reward-terms}
+  \small
+  \begin{tabularx}{\linewidth}{@{} l l X @{}}
+    \toprule
+    \textbf{Term} & \textbf{Gate} & \textbf{Role} \\
+    \midrule
+    \multicolumn{3}{@{}l}{\emph{Reach -- Grasp -- Lift -- Transport}}\\
+    reach     & none            & Continuous approach signal on the signed-distance function (SDF) of the grasp centre to the object surface. \\
+    grasp     & none            & Additive fingertip proximity plus measured contact quality. \\
+    lift      & none / physics  & Height above the table; $\mathcal{R}_{\text{gated}}$ scales it by grip quality $g$, $\mathcal{R}_{\text{min}}$ relies on physics alone (the object rises only if held). \\
+    transport & $g$, soft height  & Reduces object--goal distance, continuously weighted by grip quality and a sigmoid-gated minimum-lift-height check ($\mathcal{R}_{\text{gated}}$ only). \\
+    \midrule
+    \multicolumn{3}{@{}l}{\emph{Release}}\\
+    place     & goal region     & Sub-goal completion signal for reaching the container; form differs by variant. \\
+    release   & above container & Penalizes residual contact force once the object is over the container. \\
+    success   & goal region     & Terminal bonus on the true success criterion of Sec.~\ref{sec:method-problem}. \\
+    \midrule
+    \multicolumn{3}{@{}l}{\emph{Safety / effort}}\\
+    drag      & on table        & Penalizes horizontal object velocity while resting: anti-dragging. \\
+    lean      & outside goal    & Penalizes object roll/pitch during the pick: forbids side-tilt grasps. \\
+    effort    & none            & Bounded joint-velocity / torque / action-rate regularization; also a numerical-stability guard. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{Reach, grasp, lift, transport.} Both variants use the same signed-distance-to-surface signal $s$ between the grasp centre and the object, differing only in kernel shape: $\mathcal{R}_{\text{gated}}: 0.3e^{-8s^2}+0.7e^{-200s^2}$ (a bi-kernel mixing a coarse, long-range Gaussian with a steep fine one, added after a single-kernel version left too weak a gradient in the final centimetres of approach) vs.\ $\mathcal{R}_{\text{min}}: e^{-4s^2}$ (a single kernel, betting the rest of the reward supplies enough signal once the hand is close). Neither is taken from VIRAL, whose own approach term targets base locomotion, not fingertip placement. The grasp term adds, in $\mathcal{R}_{\text{gated}}$, the same bi-kernel proximity per fingertip to a continuous grip-quality measure $g\in[0,1]$ (the clamped mean normalized contact force across fingertips); $\mathcal{R}_{\text{min}}$ keeps only $g$. Lift multiplies height (clamped at $h_{\text{cap}}=0.15$\,m, taken from VIRAL Table~3) by $g$ in $\mathcal{R}_{\text{gated}}$, or clamps height alone in $\mathcal{R}_{\text{min}}$, relying on physics as the gate instead. Only $\mathcal{R}_{\text{gated}}$ has a dedicated transport term (object-to-goal distance shaped by $g$ and a soft, sigmoid-gated minimum-lift-height check); $\mathcal{R}_{\text{min}}$'s continuous \texttt{place} term already supplies an equivalent gradient without a dedicated stage.
+
+\paragraph{Place and success.} $\mathcal{R}_{\text{gated}}$'s \texttt{place} is a binary \textsc{and} of per-axis thresholds (horizontal radius, vertical band) around the goal, introduced to replace an earlier telescopic transport term structurally incompatible with RSI; $\mathcal{R}_{\text{min}}$'s is the continuous distance-to-goal signal $1-\text{clamp}(d/d_0,0,1)$. The binary, per-axis-threshold pattern is independently used elsewhere in the literature for an analogous final-placement signal~\cite{popov2017dexterous,yu2026score}, cited as validation that the pattern is not an isolated construction. \texttt{success} is identical in both variants: the true criterion of Section~\ref{sec:method-problem}.
+
+\paragraph{Release, drag, lean, effort.} \texttt{release}, \texttt{lean}, and \texttt{effort} are identical across variants and taken directly from VIRAL (Table~3); \texttt{drag} is an original addition absent from VIRAL, needed because this task's tabletop staging phase has no VIRAL equivalent. Two further terms (slip penalty, lateral-velocity-during-pick) are defined in the reward module but did not train the reported teacher.
+
+\paragraph{Two reward instantiations.} $\mathcal{R}_{\text{gated}}$ %$\footnote{Implemented in \texttt{rewards\_viral\_v26.py}.}
+is the dense, gated reward above and is what trained the teacher reported in Chapter~\ref{chap:experiments_results}. $\mathcal{R}_{\text{min}}$ %$\footnote{Implemented in \texttt{rewards\_viral.py}.}
+is a deliberately minimal reformulation removing every explicit gate and product of terms, relying entirely on physics-as-gate, and serves as an ablation isolating the contribution of explicit shaping. Which yields the higher success rate is answered empirically in Chapter~\ref{chap:experiments_results}.
+
+\subsection{Action Regularization for Sim-to-Real Smoothness}
+\label{sec:method-teacher-regularization}
+
+Reward shaping does not guarantee trackable commands. AGILE~\cite{zhao2026agilecomprehensiveworkflowhumanoid} provides a toolbox adopted as-is: three direct action penalties, and L2C2, a local-Lipschitz-continuity term.
+
+\paragraph{Direct action penalties.} An action-norm penalty $\|a_t\|_2^2$ (large commands), an action-rate penalty $\|a_t-a_{t-1}\|_2^2$ (abrupt switching), and an action-acceleration penalty $\|a_t-2a_{t-1}+a_{t-2}\|_2^2$ (jerky, audibly oscillatory trajectories) are added as negatively-weighted safety/effort terms (Table~\ref{tab:method-reward-terms}).
+
+\paragraph{L2C2.} Given consecutive observations $(x_t,x_{t+1})$, an interpolated input $\tilde{x} = x_t + \alpha(x_{t+1}-x_t)$, $\alpha\sim\mathcal{U}(0,1)$, is formed, and the policy's and critic's output change between it and $x_t$ is penalized,
+\begin{equation}
+  \mathcal{L}_{\text{L2C2}} = \lambda_\pi \big\| \pi(\tilde{x}) - \pi(x_t) \big\|_2^2 \;+\; \lambda_V \big\| V(\tilde{x}^{\,p}) - V(x_t^{\,p}) \big\|_2^2,
+  \label{eq:method-l2c2-loss}
+\end{equation}
+with $x^p$ the (possibly privileged) critic input. Because $\tilde{x}$ interpolates two states actually visited in sequence, this penalizes the local Lipschitz constant of the observation-to-action map along the trajectory the robot actually follows; a smaller such constant cannot map a small sensing perturbation to a large action jump -- precisely what a noisy, imperfectly-modeled real sensing chain needs. $\mathcal{L}_{\text{L2C2}}$ is added to the PPO loss alongside the clipped-surrogate and value losses.
+
+\paragraph{Why this belongs here.} All four terms are AGILE-provided, not designed from scratch; what this thesis contributes is the decision to adopt them for a contact-rich, underactuated-hand task, if anything more exposed to actuator-oscillation sensitivity than the locomotion tasks AGILE validates them on. Coefficients, weights, and the real/simulated smoothness ablation (joint jerk, high-frequency energy, limit violations) are in Chapter~\ref{chap:experiments_results}.
+
+\subsection{PPO Optimization Stability}
+\label{sec:method-teacher-stability}
+
+Action regularization keeps the \emph{commanded} action trackable; it does not protect the PPO optimization itself from diverging. Two further AGILE mechanisms address this; two other AGILE mechanisms are not applicable here; two further guards were engineered in response to an observed instability.
+
+\paragraph{Online reward normalization (AGILE).} The gated reward is non-stationary in scale: progress terms only pay once discovered, and the \texttt{success} bonus (an order of magnitude larger) only once episodes start succeeding. AGILE's normalizer divides every reward by a running return-scale estimate rather than a fixed constant,
+\[
+  \hat{r}_t = \frac{r_t}{\sigma_r \cdot \varphi_\gamma \cdot c + \epsilon}, \qquad c \leftarrow \beta\, c + (1-\beta)\, \sigma_G\, c,
+\]
+with $\sigma_r$ an EMA of the per-step reward's cross-environment std, $\varphi_\gamma=1/\sqrt{1-\gamma^2}$, $\sigma_G$ the std of the current rollout's GAE returns, $\epsilon$ guarding division by zero. This is adopted because the reward composition produces exactly the scale jump the mechanism targets once \texttt{success} joins the dense terms -- a failure mode observed directly in this pipeline and documented, with the specific run and fix, in Chapter~\ref{chap:experiments_results}.
+
+\paragraph{Value-bootstrapped terminations (AGILE -- not activated).} Standard GAE bootstraps to zero at termination. AGILE instead adds $\gamma V(x_T)$ plus a scale-invariant outcome offset $\pm\sigma$ (good/bad/neutral). This is deliberately \emph{not} activated for the one non-timeout termination (object drop): with $\gamma=0.995$ over 400-step episodes, $\sigma=5$ amplifies to an effective shift of $\sim\sigma/(1-\gamma)=1000$ in value space, which would make never-approaching the object value-optimal -- the opposite of the desired incentive. The object-drop termination is left ``neutral'' (standard GAE), the correct choice when the failure state's value is already close to zero.
+
+\paragraph{Two AGILE mechanisms not applicable here.} The \emph{virtual harness} (external PD forces preventing an early policy from falling) is inapplicable: the fixed base means falling is not reachable. \emph{Symmetry augmentation} (mirroring left-right) is unused since, with only the left side controlled and the right held fixed, the task has no left-right symmetry to exploit -- consistent with AGILE's own reference configuration excluding pick-and-place from this mechanism.
+
+\paragraph{Two stability guards engineered for this task.} Neither mechanism above addresses the actor's per-dimension action noise $\sigma$ (its log-std) diverging under an unstable value signal until the log-probability ratio overflows into \texttt{NaN} -- a documented pathology across continuous-control PPO implementations, mitigated here the same way as in Soft Actor-Critic~\cite{haarnoja2018sac}: a \emph{noise-std clamp}, $\sigma_i \leftarrow \min(\sigma_i,\sigma_i^{\max})$ after every optimizer step, with separate ceilings for arm and hand groups; and an \emph{entropy safeguard} monitoring $H(\pi)=\sum_i \tfrac12\ln(2\pi e\,\sigma_i^2)$, aborting the run (after checkpointing) if $H(\pi)$ exceeds a ceiling past a warm-up period that prevents mistaking normal early-training exploration for divergence. The two are deliberately redundant: the clamp acts on the cause at every step, the entropy guard on a derived symptom and is what actually halts a run the clamp alone was not tuned to prevent. Both are this thesis's own engineering response, not AGILE's; ceiling values, warm-up length, and the diverged run that motivated them are in Chapter~\ref{chap:experiments_results}.
+
+\subsection{Reference State Initialization}
+\label{sec:method-teacher-rsi}
+
+RSI~\cite{peng2018deepmimic}, adopted following VIRAL's use of the same mechanism~\cite{viral25}, shapes the reset distribution: with probability $p_{\text{RSI}}$ the environment resets to a state sampled from a buffer $\mathcal{B}$ of reference states along a feasible task trajectory, and with probability $1-p_{\text{RSI}}$ to the standard reset,
+\begin{equation}
+  p(s_0) = p_{\text{RSI}}\, p_{\mathcal{B}}(s_0) + (1-p_{\text{RSI}})\, p_{\text{std}}(s_0).
+  \label{eq:method-rsi}
+\end{equation}
+Seeding episodes partway through the task exposes the policy to later, harder stages (transport, release) far earlier than random exploration would reach them, making a long-horizon curriculum learnable.
+
+RSI was not part of the pipeline's initial design: it replaced an earlier explicit four-stage curriculum that reached only hovering local-optima despite several convergence attempts (Section~\ref{sec:results-teacher-history}); introducing it was the single highest-leverage change in this project's training history.
+
+\paragraph{Generating the reference buffer without real demonstrations.} No real demonstration data existed at the outset, and teleoperation was not feasible within the timeline (Section~\ref{sec:method-design}); $\mathcal{B}$ is instead generated entirely in simulation, by a scripted differential-IK controller driving a feasible reach-grasp-lift-transport-release trajectory, recording the \emph{resulting, measured} joint positions (not the IK targets, for the reason below). This controller is a classical, offline scripting tool used only to synthesize the buffer, unrelated to the RL policy's own delta joint-space interface. The concrete generation/curation workflow, including the visual filtering step that discarded most generated demonstrations, is reported in Section~\ref{sec:results-teacher-rsi-gen} as empirical procedure rather than method design.
+
+\paragraph{Correctness: store measured, not commanded, state.} The buffer must store \emph{measured} joint positions, not commanded targets: reinstating a robot at commanded targets places its links at a configuration the controller never reached, which at contact-rich reference states produces finger-object interpenetration at reset. The buffer therefore reads back proprioception, not the action.
+
+Because it changes the reset distribution, RSI interacts directly with the reward: as argued in Section~\ref{sec:method-teacher-ppo}, telescopic rewards are ill-defined across a non-canonical reset distribution, motivating the gated absolute form of Equation~\eqref{eq:method-gated-reward}. Algorithm~\ref{alg:teacher-ppo-rsi} shows how RSI, domain randomization, and the PPO update compose within one training iteration. $p_{\text{RSI}}$, buffer size, and the RSI-vs-no-RSI (``cold-start'') comparison are reported in Chapter~\ref{chap:experiments_results}.
+
+\begin{algorithm}[htbp]
+  \caption{Teacher PPO Training with Reference State Initialization}
+  \label{alg:teacher-ppo-rsi}
+  \begin{algorithmic}[1]
+    \Require reference-state buffer $\mathcal{B}$, RSI prob.\ $p_{\text{RSI}}$, DR distribution $\mathcal{P}_{\text{DR}}$, rollout length $T$
+    \State initialize policy $\pi_\theta$, value function $V_\varphi$
+    \For{iteration $= 1, 2, \dots$}
+    \For{each parallel environment}
+    \State sample dynamics parameters $\xi \sim \mathcal{P}_{\text{DR}}$ \Comment{resample DR per episode}
+    \State with prob.\ $p_{\text{RSI}}$: reset to $s_0 \sim p_{\mathcal{B}}$ (measured joints); else standard reset \Comment{Eq.~\eqref{eq:method-rsi}}
+    \EndFor
+    \For{$t = 0, \dots, T-1$}
+    \State $a_t \sim \pi_\theta(\cdot \mid o^{\text{priv}}_t)$; step env; observe $r(s_t,a_t)$ \Comment{gated reward, Eq.~\eqref{eq:method-gated-reward}}
+    \EndFor
+    \State compute GAE advantages $\hat{A}_t$ and returns \Comment{Eq.~\eqref{eq:bgmin-advantage}}
+    \State update $\theta$ by the clipped-surrogate objective; update $\varphi$ by the value loss \Comment{Eq.~\eqref{eq:bgmin-ppo}}
+    \EndFor
+    \State \Return $\pi_\theta$
+  \end{algorithmic}
+\end{algorithm}
+
+\subsection{Domain Randomization}
+\label{sec:method-teacher-dr}
+
+Domain randomization (DR) is the first line of defence against the sim-to-real gap, applied at the teacher level so the synthetic demonstrations students learn from are robust by construction.
+
+\paragraph{Formal objective.} Following~\cite{tobin2017domainrandomization,peng2018dynamicsrandomization}, training targets a \emph{distribution} over simulators, not one nominal instance. Let $\xi \sim p(\xi)$ index the randomized parameters and $M_\xi=(\mathcal{S},\mathcal{A},T_\xi,\Omega_\xi,R,\gamma)$ the resulting POMDP instantiation; training maximizes
+\begin{equation}
+  J(\theta) = \mathbb{E}_{\xi \sim p(\xi)} \Big[\, \mathbb{E}_{\tau \sim \pi_\theta, M_\xi} \big[ R(\tau) \big] \,\Big],
+  \label{eq:method-dr-objective}
+\end{equation}
+with $\xi$ resampled per episode (Algorithm~\ref{alg:teacher-ppo-rsi}). A policy solving this cannot rely on any property that varies across $p(\xi)$; the real robot is then simply one more unseen sample from a distribution already trained for. Following VIRAL (Table~7), $\xi$ factors into three components: \emph{dynamics} (object mass, friction, restitution, PD gains -- resampled per episode, forcing robustness to what SysID, Section~\ref{subsec:method-transfer-real}, can only bracket); \emph{observation} (proprioceptive/object-state noise and latency matching the real sensing chain); and \emph{visual/extrinsic} (lighting, textures, small camera-extrinsic jitter, applied as a local pose perturbation of the attached camera, never a world-pose reset, consistent with Section~\ref{sec:method-simenv-robot}; its role alongside real-to-sim calibration is detailed in Section~\ref{subsec:method-transfer-real}). The three are complementary: dynamics DR protects control, observation DR protects proprioceptive robustness, visual/extrinsic DR protects the perception channel the student depends on. Exact ranges and any sensitivity analysis are in Chapter~\ref{chap:experiments_results}.
+
+\section{Demonstration Generation}
+\label{sec:method-demo}
+
+Once trained, the teacher is frozen and used purely as a data generator, rolled out under the same DR distribution used in training so the dataset already spans the variation the students must tolerate. Only successful episodes (Section~\ref{sec:method-problem}) are retained; each is stored as a per-episode \texttt{.npz} archive plus a \texttt{metadata.json} recording DR configuration and outcome.
+
+The storage format is dictated by a hard dependency constraint: LeRobot (required by the offline ACT track, Section~\ref{sec:method-student-act}) is incompatible with the Isaac Lab stack used for rollout collection, so the two cannot share a Python environment. Rollouts are written in \texttt{.npz}/JSON inside Isaac Lab and converted to \texttt{LeRobotDataset}~v3.0 in a separate container, keeping rollout collection independent of the downstream framework: the same \texttt{.npz} corpus feeds both the online DAgger-BC student (teacher actions on-policy) and the offline ACT student (the converted dataset).
+
+\begin{algorithm}[htbp]
+  \caption{Teacher Rollout Collection for Demonstration Generation}
+  \label{alg:demo-collection}
+  \begin{algorithmic}[1]
+    \Require frozen teacher $\pi_\theta$, DR distribution $\mathcal{P}_{\text{DR}}$, target number of episodes $M$
+    \State $\mathcal{D} \gets \emptyset$
+    \While{$|\mathcal{D}| < M$}
+    \State sample dynamics parameters $\xi \sim \mathcal{P}_{\text{DR}}$; reset environment with $\xi$
+    \State roll out one episode with $a_t \sim \pi_\theta(\cdot \mid o^{\text{priv}}_t)$, logging $(o^{\text{stud}}_t, a_t)$
+    \If{episode meets success criterion}
+    \State write episode to \texttt{.npz}; append DR config and outcome to \texttt{metadata.json}
+    \State $\mathcal{D} \gets \mathcal{D} \cup \{\text{episode}\}$
+    \EndIf
+    \EndWhile
+    \State (offline, separate env) convert $\mathcal{D}$ to \texttt{LeRobotDataset} v3.0
+    \State \Return $\mathcal{D}$
+  \end{algorithmic}
+\end{algorithm}
+
+\section{Student Policy: Vision-Based Imitation Learning}
+\label{sec:method-student}
+
+The student replaces the teacher's privileged observation with the deployable $o^{\text{stud}}_t$ of Section~\ref{sec:method-problem}, instantiating the two action-head paradigms recalled from Section~\ref{sec:bgmin-teacher-student}: a deterministic regression head trained online by BC-DAgger (Section~\ref{sec:method-student-dagger}), and a CVAE/action-chunking head, ACT (Section~\ref{sec:method-student-act}), added as a further contribution beyond that recalled notation. ACT is offline, fitting the fixed demonstration dataset without further teacher interaction, and accepts either of two visual encoders (Section~\ref{sec:method-student-dinov3}) as a design axis, ablated in Chapter~\ref{chap:experiments_results}. Both tracks share the input pipeline and visual augmentation; they differ in the action head and in whether learning is online or offline.
+
+\subsection{Visual Data Augmentation}
+\label{sec:method-student-augment}
+
+All students perceive through a single RGB frame by default, the channel most exposed to the sim-to-real gap surviving teacher-level DR. A shared augmentation pipeline -- photometric perturbations, mild geometric perturbations, noise -- is applied during student training so the student does not overfit to the simulator's rendering statistics. This operates at the student level, complementary to visual/extrinsic DR at the teacher level (Section~\ref{sec:method-teacher-dr}): DR diversifies the \emph{demonstrations}, augmentation diversifies the \emph{training views} of those demonstrations.
+
+\subsubsection{Input Modalities}
+\label{sec:method-student-dagger-input}
+
+The student observation encodes $I_t$ with a frozen visual backbone and concatenates the embedding with proprioception: $o^{\text{stud}}_t = [\psi(I_t), q_t]$. The encoder differs by track -- a frozen DINOv3 ConvNeXt-T for DAgger-BC (Section~\ref{sec:method-student-dinov3}), and for the offline track either a jointly-trained ResNet-18 or the same frozen DINOv3 encoder (Section~\ref{sec:method-student-act-input}) -- but the fusion pattern is the same, sized to fit the deployment budget.
+
+\subsubsection{Extended Modality: Depth Fusion}
+\label{sec:method-student-depth}
+
+The RGB-only observation is monocular: depth must be inferred from perspective and learned priors, ambiguous at close range. As an optional extension, the RGB channel is complemented with the metric depth already available from the same D435i camera (Section~\ref{sec:method-simenv-robot}).
+
+\paragraph{Fusion design.} Depth is not injected by modifying the RGB backbone's own input stem, which would require re-deriving pretrained weights never trained on 4-channel input. Instead, a separate, small convolutional branch trained from scratch produces its own compact depth embedding, fused with the RGB embedding by late concatenation -- the same pattern already used for proprioception -- keeping the frozen DINOv3 pathway entirely unchanged and the depth branch toggleable as a controlled ablation.
+
+\paragraph{What this does and does not address.} Metric depth resolves the scale/distance ambiguity of a single RGB frame. It does \emph{not} address occlusion: with a single, fixed, frontal camera, anything hidden behind the hand, arm, or object is missing from both channels alike, since both are captured from the same viewpoint at the same instant. Multi-view or wrist-mounted sensing would address occlusion itself and is out of scope here. Whether the added compute is worth it is an ablation in Chapter~\ref{chap:experiments_results}.
+
+\subsection{The DINOv3 Visual Backbone (ConvNeXt-T)}
+\label{sec:method-student-dinov3}
+
+The frozen backbone used by default for DAgger-BC, and available as a design axis for ACT, is a DINOv3 ConvNeXt-T model~\cite{simeoni2025dinov3}, used frozen and in FP16 throughout. The DINO$\to$DINOv2$\to$DINOv3 self-distillation lineage and pretraining objectives are recalled in Section~\ref{sec:bgmin-cv}; the backbone is used here exactly as released, off the shelf, frozen, and is recalled only to justify why its features are expected to be informative without any task fine-tuning.
+
+\paragraph{Forward pass.} At inference, the frozen ConvNeXt-T encoder is a purely feed-forward convolutional network, processing the RGB frame through four stages of increasing channel width and decreasing spatial resolution (Figure~\ref{fig:method-dinov3}), yielding a spatial feature map at the final stage. For DAgger-BC this map is globally pooled to a single embedding $\psi(I_t)$ (Section~\ref{sec:method-student-dagger-input}); for an offline track (Section~\ref{sec:method-student-act-input}) the unpooled spatial map is kept as a token grid instead. No gradient ever flows into the frozen encoder.
+
+\paragraph{Why this encoder.} Two independent arguments. First, the deployment ceiling (Section~\ref{sec:method-design}): DINOv3's ConvNeXt variants are its authors' recommendation for resource-constrained, convolution-optimized devices, both for FLOP efficiency and because convolutional networks quantize more reliably than transformers -- exactly what a Jetson Orin NX / TensorRT target needs; ConvNeXt-Tiny is the smallest backbone that still fits the perception budget. Second, VIRAL~\cite{viral25} itself adopts DINOv3 as its student's visual backbone for the same teacher-to-vision-student distillation setting; reusing the same encoder keeps this work's students comparable along the one component -- the visual front end -- where a different choice would otherwise confound the comparison. The backbone is kept entirely frozen wherever used: only the downstream head is trained, keeping trainable-parameter count and latency low and preventing the encoder from overfitting to simulator-specific rendering statistics.
+
+\paragraph{Frozen backbone vs.\ partial fine-tuning.} Fully fine-tuning the $\sim$29M-parameter backbone risks overfitting to the simulator's rendering statistics and eroding the general-purpose features that make DINOv3 useful in the first place, given how few demonstrations (Section~\ref{sec:method-demo}) are available -- the same failure mode the augmentation of Section~\ref{sec:method-student-augment} guards against from the opposite direction. A middle ground -- a parameter-efficient adapter such as LoRA~\cite{hu2021lora} injected inside the backbone's own projections, staged by first converging the head on the fully-frozen design and only then unfreezing adapters -- is noted here as a design option for future iterations, not the configuration used for the results in Chapter~\ref{chap:experiments_results}.
+\begin{figure}[htbp]
+  \centering
+  \begin{minipage}[b]{0.48\linewidth}
+    \centering
+    \includegraphics[height=5.4cm]{figures/methodology/convnext_block.png}
+    \\[0.4em]
+    {\small (a) ConvNeXt block~\cite{liu2022convnext}}
+  \end{minipage}
+  \hfill
+  \begin{minipage}[b]{0.48\linewidth}
+    \centering
+    \begin{tikzpicture}[
+        box/.style={draw, rounded corners, align=center, minimum height=0.9cm,
+        text width=2.3cm, font=\scriptsize},
+        frozenbox/.style={box, dashed, fill=gray!10},
+        trainbox/.style={box, fill=blue!8, thick},
+        passbox/.style={box, fill=gray!10, dashed, text width=2.3cm},
+        %lossbox/.style={draw, diamond, aspect=2.2, align=center, font=\scriptsize,
+        lossbox/.style={draw, rounded corners, align=center, font=\scriptsize,
+        fill=orange!15, minimum height=0.9cm, text width=3.2cm, inner sep=4pt},
+        %fill=orange!15, inner sep=3pt},
+        arrow/.style={-{Latex[length=1.6mm]}, thick}
+      ]
+      % top: shared input, symmetric around x=0
+      \node[font=\scriptsize] (img) at (0,4.6) {Input image $x$};
+
+      % two symmetric branches
+      \node[trainbox] (student) at (-2.0,3.0) {ConvNeXt-T student\\$f_{\text{student}}$\\(trainable)};
+      \node[frozenbox] (teacher) at (2.0,3.0) {ViT-7B teacher\\$f_{\text{teacher}}$\\(frozen)};
+
+      \node[box] (proj) at (-2.0,1.3) {Linear proj.\ $h(\cdot)$};
+      \node[passbox] (feat) at (2.0,1.3) {Teacher features\\$f_{\text{teacher}}(x)$};
+
+      \node[lossbox] (loss) at (0,-0.4) {$\mathcal{L}_{\text{backbone-distill}}$};
+
+      % symmetric top arrows
+      \draw[arrow] (img.south) -| (student.north);
+      \draw[arrow] (img.south) -| (teacher.north);
+
+      % symmetric vertical drops
+      \draw[arrow] (student) -- (proj);
+      \draw[arrow] (teacher) -- (feat);
+
+      % symmetric diagonal converge into loss
+      \draw[arrow] (proj.south) -- (loss.north west);
+      \draw[arrow] (feat.south) -- (loss.north east);
+
+      % grad
+      \draw[arrow, dashed] (loss.west)
+      -- node[above, font=\tiny] {grad.} (-3.9,-0.4)
+      |- (student.west);
+    \end{tikzpicture}
+    \\[0.4em]
+    {\small (b) Backbone distillation, after~\cite{simeoni2025dinov3} (Eq.~\eqref{eq:bgmin-backbone-distill})}
+  \end{minipage}
+  \caption[The DINOv3 ConvNeXt-T visual backbone.]{The shared visual encoder. (a) The ConvNeXt block design~\cite{liu2022convnext} underlies the ConvNeXt-T backbone used here. (b) How DINOv3's authors distilled that backbone~\cite{simeoni2025dinov3}: a compact ConvNeXt-T student is trained to match the frozen ViT-7B teacher's features through a linear projection $h(\cdot)$ reconciling dimensionality. This distillation is DINOv3's own pretraining step, not something performed in this thesis.} %-- here the resulting backbone is used exactly as released, kept entirely frozen and in FP16 (Section~\ref{sec:method-student-dinov3}).}
+  \label{fig:method-dinov3}
+\end{figure}
+
+\subsection{DAgger-BC: Online Distillation}
+\label{sec:method-student-dagger}
+
+The first student track distills the privileged teacher into the vision-based student by online DAgger-BC, adopted from VIRAL~\cite{viral25}, which identifies the BC-DAgger mixture as a good balance between BC's fast initialization and DAgger's state-coverage robustness for exactly this kind of distillation.
+
+\subsubsection{Mixing Coefficient and Objective}
+\label{sec:method-student-dagger-loss}
+
+Pure BC suffers from covariate shift: trained only on the teacher's state distribution, it drifts into unvisited states where errors compound (Section~\ref{sec:bgmin-il}). DAgger trains on the \emph{student's} own distribution but labelled by the teacher, at the cost of discarding BC's fast, stable initialization if run alone. Both are unified, following VIRAL, into one MSE objective over a mixture of the two observation distributions (reusing Section~\ref{sec:bgmin-il}'s formulation, Equations~\eqref{eq:bgmin-bcdagger-mix}--\eqref{eq:bgmin-bcdagger-loss}):
+\begin{equation}
+  \rho^o \;\triangleq\; \alpha\, \rho^o_{\pi_{\text{teacher}}} \,+\, (1-\alpha)\, \rho^o_{\pi_{\text{student}}},
+  \label{eq:method-dagger-mix}
+\end{equation}
+\begin{equation}
+  \mathcal{L}_{\text{distill}}(\theta) = \mathbb{E}_{o_t \sim \rho^o} \Big[\, \big\| \pi_{\text{teacher}}(o^{\text{priv}}_t) - \pi_\theta(o^{\text{stud}}_t) \big\|_2^2 \,\Big].
+  \label{eq:method-dagger-loss}
+\end{equation}
+BC and DAgger differ only in \emph{which observations} the expectation is taken over: sampling from $\rho^o_{\pi_{\text{teacher}}}$ (the frozen demonstration set) reduces to plain BC; sampling from $\rho^o_{\pi_{\text{student}}}$ exposes the regression to states the student's current policy actually drifts into -- the error-correcting signal covariate shift needs. This thesis adopts a constant $\alpha=0.5$, the value identified in VIRAL~\cite{viral25} as a good speed/robustness balance; revisited empirically in Chapter~\ref{chap:experiments_results}.
+
+\paragraph{Step-by-step computation.} At every step, one minibatch is drawn from each source and the same loss evaluated on both before combining by $\alpha$: (i) a frozen teacher-rollout batch, its stored student observations re-encoded and compared against the stored teacher action; (ii) the student's own current policy unrolled for a short horizon in simulation, with the frozen teacher queried \emph{at that moment} on the privileged observation of the same simulation state to label it (the teacher is never executed, only used to label states the student just visited). Both batches share the identical forward pass (frozen encoder $\to$ embedding $\to$ concatenate proprioception $\to$ MLP head); only the student's regression head is updated, never the encoder. Algorithm~\ref{alg:dagger-bc} gives the full loop.
+
+\begin{algorithm}[htbp]
+  \caption{Online Distillation with DAgger-BC Mixing}
+  \label{alg:dagger-bc}
+  \begin{algorithmic}[1]
+    \Require frozen teacher $\pi_{\text{teacher}}$, frozen encoder $\psi$, student head $\pi_\theta$, mixing $\alpha$, demo set $\mathcal{D}_{\text{BC}}$
+    \State initialize student head $\pi_\theta$
+    \For{iteration $= 1, 2, \dots$}
+    \State sample batch $B_{\text{BC}} \sim \mathcal{D}_{\text{BC}}$ \Comment{teacher-induced distribution $\rho^o_{\pi_{\text{teacher}}}$}
+    \State roll out $\pi_\theta$ in env for a short horizon, collecting visited $o^{\text{stud}}_t$ \Comment{student-induced distribution $\rho^o_{\pi_{\text{student}}}$}
+    \State query frozen teacher $a_t^\ast = \pi_{\text{teacher}}(o^{\text{priv}}_t)$ at each visited (simulator) state \Comment{on-policy label, teacher not executed}
+    \State form $B_{\text{DAgger}} = \{(o^{\text{stud}}_t, a_t^\ast)\}$
+    \State encode: $\hat{a}_t \gets \pi_\theta\big([\psi(I_t), q_t]\big)$ for every sample in $B_{\text{BC}} \cup B_{\text{DAgger}}$ \Comment{shared forward pass, $\psi$ frozen}
+    \State $\mathcal{L} \gets \alpha\, \widehat{\mathcal{L}}_{\text{distill}}(B_{\text{BC}}) + (1-\alpha)\, \widehat{\mathcal{L}}_{\text{distill}}(B_{\text{DAgger}})$ \Comment{Eq.~\eqref{eq:method-dagger-loss}}
+    \State backpropagate and update $\theta$ only (encoder $\psi$ frozen)
+    \EndFor
+    \State \Return $\pi_\theta$
+  \end{algorithmic}
+\end{algorithm}
+
+\subsubsection{Action Head}
+\label{sec:method-student-dagger-head}
+
+The action head is a deterministic MLP $\pi_\theta$ on top of the shared encoder (Section~\ref{sec:method-student-dinov3}), mapping $o^{\text{stud}}_t=[\psi(I_t),q_t]$ directly to the action: $\hat{a}_t = \pi_\theta([\psi(I_t), q_t])$. A single feed-forward regressor, no recurrence, no sampling at inference -- which is what makes this track's per-step latency dominated almost entirely by the frozen encoder rather than the head.
+
+\subsubsection{Training Configuration}
+\label{sec:method-student-dagger-config}
+
+The loop is implemented on top of RSL-RL \texttt{Distillation} runner; since it does not natively support a frozen-encoder vision student with an on-policy teacher query, the student model is injected by overriding the runner's policy class (a monkeypatch of \texttt{OnPolicyRunner}), so WBC-AGILE's standard rollout/update machinery drives the custom vision student without forking the framework. Hardware, batch size, learning rate, iteration budget, and kill-criteria thresholds are reported in Chapter~\ref{chap:experiments_results}.
+
+\subsection{ACT: Offline Imitation Learning}
+\label{sec:method-student-act}
+
+The second student track is Action Chunking with Transformers (ACT)~\cite{zhao2023act}, an offline strategy fitting the fixed demonstration dataset of Section~\ref{sec:method-demo} without further teacher interaction. Added as a contribution beyond the VIRAL recipe (online DAgger-BC only), chosen as a strong, data-efficient offline baseline well supported in LeRobot and specifically designed to counter BC's compounding-error problem.
+
+\subsubsection{Formulation}
+\label{sec:method-student-act-loss}
+
+ACT casts imitation as conditional generation of short action sequences. Reusing the CVAE formulation of Section~\ref{sec:bgmin-il}, the generated variable $y$ is a chunk of $k$ future actions $a_{t:t+k}$, the condition $c$ the current observation $o^{\text{stud}}_t$, and the latent $z$ a ``style'' variable capturing demonstration multimodality. Predicting a whole chunk at once, rather than one action per step, reduces how often the policy re-plans and therefore how often small errors accumulate~\cite{zhao2023act} -- the same compounding-error problem DAgger addresses, tackled from a different angle. Chunk size $k$ is kept symbolic here; its value and the inference-time temporal-ensembling scheme are set in Chapter~\ref{chap:experiments_results}.
+
+\subsubsection{Input Modalities and Architecture}
+\label{sec:method-student-act-input}
+
+Unlike DAgger-BC's crop-then-resize chain (Section~\ref{sec:results-student-dagger}), the visual input here is resized directly to the backbone's native resolution ($224\times224$) via bilinear interpolation, with no cropping step.
+
+\paragraph{ResNet-18 backbone.} ResNet-18~\cite{he2016deep} learns a residual correction $F(x)+x$ rather than the full transformation from scratch, which is what lets deeper networks train at all. For ACT, only the network up to the last convolutional stage is used: the classification head is discarded and the spatial feature map kept and flattened into tokens, rather than pooled to one vector as in DAgger-BC, since ACT's transformer needs per-location structure to attend over image regions.
+
+\paragraph{Tokenization.} Each of $N_{\text{cam}}$ camera images is encoded by the shared ResNet-18 into a spatial feature map, flattened into visual tokens with a 2D sinusoidal positional encoding, then linearly projected to the model's hidden dimension $d$; per-camera sequences are concatenated. The reference architecture uses $N_{\text{cam}}=4$; here $N_{\text{cam}}=1$ (the single torso camera), so the concatenation is a no-op. Proprioception $q_t$ is projected separately into one additional token, kept apart from the visual-token sequence.
+
+\paragraph{CVAE encoder (training only).} At training time, an approximate posterior over the style latent $z$ is inferred from the ground-truth chunk $a_{t:t+k}$: the chunk is token-projected with a sinusoidal chunk-index embedding, $q_t$ separately projected, and a learned \texttt{[CLS]} embedding prepended; a BERT-like self-attention transformer processes this sequence, and its \texttt{[CLS]}-position output is linearly mapped to $(\mu_z,\log\sigma_z^2)$, with $z$ drawn via the reparameterization trick. This branch exists purely to let the model explain away demonstration multimodality during training; it consumes the future chunk (unavailable at test time) and is discarded entirely at inference.
+
+\paragraph{Visual fusion and CVAE decoder.} The concatenated visual tokens pass through their own self-attention transformer encoder, fusing information across spatial locations (and cameras, when $N_{\text{cam}}>1$); its output, together with the proprioceptive token and a linear projection of $z$, forms the key/value set for a DETR-style decoder~\cite{zhao2023act}: $k$ learned positional query embeddings cross-attend to this set, each projected to one action, yielding $\hat{a}_{t:t+k}$ in a single non-autoregressive pass. Because $z$ reaches the decoder only through this one linear projection, and is fixed to zero at inference, the CVAE encoder can be dropped entirely at test time at no added deployment cost.
+
+\paragraph{Forward pass and design axis.} Training backpropagates the chunk-reconstruction loss (Equation~\eqref{eq:method-act-elbo}) through the decoder, both transformer encoders, the CVAE encoder, and the ResNet-18 backbone jointly; inference skips the CVAE encoder ($z\gets0$). The reference dimensions ($d=512$, $d_z=32$, $d_a=14$ for a bimanual setup) illustrate the design, not this thesis's own configuration ($d_a=9$, Section~\ref{sec:method-teacher-spaces}); exact values are in Chapter~\ref{chap:experiments_results}. The encoder is treated as a separate design axis rather than pinned to ResNet-18: the frozen DINOv3 ConvNeXt-T of the DAgger-BC track (Section~\ref{sec:method-student-dinov3}) can equally be substituted, pooled or kept as a token grid, with no gradient reaching it in that configuration. Which backbone performs best, and its accuracy/latency/VRAM trade-off, is answered empirically in Chapter~\ref{chap:experiments_results}.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{minipage}[b]{\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/step2_act.png}
+    \\[0.3em]
+    {\small (a) Step 2 -- CVAE encoder (training only): inferring the style variable $z$}
+  \end{minipage}
+  \\[0.8em]
+  \begin{minipage}[b]{\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/step3_act.png}
+    \\[0.3em]
+    {\small (b) Step 3 -- CVAE decoder: fusing visual tokens, joints and $z$ into the predicted action chunk}
+  \end{minipage}
+  \caption[ACT architecture.]{Action Chunking with Transformers (ACT), detailed architecture (after Zhao et al.~\cite{zhao2023act}, Appendix C). (a) The CVAE encoder, used only at training time, infers the style variable $z$ from the \texttt{[CLS]} token, the joint positions and the ground-truth action chunk via self-attention. (b) The visual tokens (one ResNet-18 stream per camera, $N_{\text{cam}}=4$ in the reference figure), the joint-position token and $z$ are fused by a self-attention transformer encoder and decoded by a cross-attention transformer decoder into the predicted action chunk. Dimensions shown ($d=512$, $k \times 14$ for a bimanual action) are the reference configuration and do not match this thesis's own setup ($d_a=9$, $N_{\text{cam}}=1$, Section~\ref{sec:method-student-act-input}). At inference, panel (b) is reused unchanged with $z \gets 0$ in place of the sampled value (Algorithm~\ref{alg:act-infer}).}
+  \label{fig:method-act}
+\end{figure}
+
+\subsubsection{CVAE Objective}
+\label{sec:method-student-act-loss-obj}
+
+ACT maximizes the ELBO of Section~\ref{sec:bgmin-il}, reducing here to a reconstruction term plus a latent regularizer:
+\begin{equation}
+  \mathcal{L}_{\text{ACT}}(\theta) = \underbrace{\big\| a_{t:t+k} - \hat{a}_{t:t+k} \big\|_1}_{\text{action reconstruction}} \; + \; \beta\, \underbrace{D_{\mathrm{KL}}\!\big(q_\phi(z \mid a_{t:t+k}, q_t)\,\|\,\mathcal{N}(0,I)\big)}_{\text{latent regularization}},
+  \label{eq:method-act-elbo}
+\end{equation}
+with $\hat{a}_{t:t+k}$ the decoder's predicted chunk and $\beta$ weighting the KL term~\cite{zhao2023act}. $k$ and $\beta$ are set in Chapter~\ref{chap:experiments_results}. Algorithms~\ref{alg:act-train}--\ref{alg:act-infer} give training and inference, following Zhao et al.~\cite{zhao2023act}.
+
+\begin{algorithm}[htbp]
+  \caption{ACT Training (after Zhao et al.~\cite{zhao2023act})}
+  \label{alg:act-train}
+  \begin{algorithmic}[1]
+    \Require demonstration dataset $\mathcal{D}$, chunk size $k$, KL weight $\beta$
+    \State initialize encoder $q_\phi$, decoder $\pi_\theta$, ResNet-18 backbone
+    \For{iteration $= 1, 2, \dots$}
+    \State sample $(o^{\text{stud}}_t, q_t, a_{t:t+k})$ from $\mathcal{D}$
+    \State $z \sim q_\phi(z \mid a_{t:t+k}, q_t)$ \Comment{style variable from CVAE encoder}
+    \State $\hat{a}_{t:t+k} \gets \pi_\theta(o^{\text{stud}}_t, z)$ \Comment{decode action chunk}
+    \State $\mathcal{L} \gets \| a_{t:t+k} - \hat{a}_{t:t+k}\|_1 + \beta\, D_{\mathrm{KL}}\big(q_\phi \,\|\, \mathcal{N}(0,I)\big)$ \Comment{Eq.~\eqref{eq:method-act-elbo}}
+    \State backpropagate and update $\phi, \theta$ and backbone
+    \EndFor
+    \State \Return $\pi_\theta$
+  \end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[htbp]
+  \caption{ACT Inference with Temporal Ensembling (after Zhao et al.~\cite{zhao2023act})}
+  \label{alg:act-infer}
+  \begin{algorithmic}[1]
+    \Require trained decoder $\pi_\theta$, chunk size $k$, ensembling weight $m$
+    \State set $z \gets 0$ \Comment{prior mean; encoder discarded at test time}
+    \For{$t = 0, 1, 2, \dots$}
+    \State every step, predict a new chunk $\hat{a}_{t:t+k} \gets \pi_\theta(o^{\text{stud}}_t, z)$
+    \State form $a_t$ as the exponentially weighted average ($w_i \propto e^{-m i}$) of the overlapping predictions for step $t$ \Comment{temporal ensembling}
+    \State execute $a_t$
+    \EndFor
+  \end{algorithmic}
+\end{algorithm}
+
+\subsubsection{Fine-Tuning / Training Configuration}
+\label{sec:method-student-act-config}
+
+ACT is trained with LeRobot in a containerized A100 setup; the \texttt{.npz} demonstrations are first converted to \texttt{LeRobotDataset}~v3.0 in the container, resolving the Isaac Lab/LeRobot dependency conflict. Training runs in a persistent-volume container with dual W\&B/TensorBoard logging. Chunk size, learning rate, epochs, batch size, and the Optuna hyperparameter search are reported in Chapter~\ref{chap:experiments_results}.
+
+\paragraph{Evaluation checkpoint: EMA of weights.} Rather than the raw final-step weights, an exponential moving average $\theta_{\text{EMA}} \leftarrow \tau\theta_{\text{EMA}}+(1-\tau)\theta_i$, updated after every optimizer step, is tracked and is what is actually evaluated -- standard practice for CVAE-decoder reconstruction objectives, averaging out the step-to-step noise of a non-trivial learning rate. The decay rate $\tau$, and whether raw or EMA was used for deployment, are in Chapter~\ref{chap:experiments_results}.
+
+\section{Sim-to-Sim and Sim-to-Real Transfer}
+\label{sec:method-transfer}
+
+The final methodological stage is transfer: validating the student across a change of simulator, then identifying physical parameters and exporting the policy for the real robot.
+
+\subsection{Sim-to-Sim Validation}
+\label{sec:method-transfer-simsim}
+
+Before any real-robot deployment, the student is validated by exporting it from Isaac Lab and running it in MuJoCo. The purpose is to expose the policy's dependence on the idiosyncrasies of one physics engine and rendering pipeline: a policy whose behaviour survives a change of simulator is far more likely to survive the change to reality. This gate applies to the \emph{student} only -- the teacher relies on privileged observations unavailable at deployment, so cross-simulator agreement would not certify anything deployable. In the AGILE pipeline this step is integral to the export path, reusing the same IO-descriptor infrastructure used for the real export, rather than an optional add-on. Agreement metrics between Isaac and MuJoCo rollouts are in Chapter~\ref{chap:experiments_results}.
+
+\begin{table}[htbp]
+  \centering
+  \caption[Alternative pipelines explored.]{Alternative pipelines explored alongside the primary teacher-student pipeline, with learned component (if any), status, and main limitation. Teleoperation is reported separately below as data-collection infrastructure, not an end-to-end strategy.}
+  \label{tab:method-alt-pipelines}
+  \small
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabularx}{\linewidth}{@{}
+      >{\raggedright\arraybackslash}p{0.24\linewidth}
+      >{\raggedright\arraybackslash}p{0.17\linewidth}
+      >{\raggedright\arraybackslash}p{0.18\linewidth}
+    >{\raggedright\arraybackslash}X @{}}
+    \toprule
+    \textbf{Pipeline} & \textbf{Data / perception} & \textbf{Learned component} & \textbf{Status} \\
+    \midrule
+    \mbox{Teacher-student} (\S\ref{sec:method-teacher}--\ref{sec:method-student})
+    & vision, distilled from privileged teacher
+    & full policy (PPO$\to$DAgger-BC/ACT)
+    & primary pipeline of this thesis \\
+    \addlinespace
+    Kinesthetic teaching with ACT (\S\ref{subsec:kinesthetic-act})
+    & real kinesthetic demos
+    & full ACT policy
+    & dataset + training done, no closed-loop success metric \\
+    \addlinespace
+    VLM-guided FSM (\S\ref{sec:method-student-teleop})
+    & VLM open-vocab.\ localization
+    & perception only; FSM hand-scripted
+    & prototype; unreliable at lift \\
+    \addlinespace
+    Scripted \mbox{Diff-IK} seeds + Mimic/SkillGen (\S\ref{sec:method-student-teleop})
+    & scripted demos + combinatorial augmentation
+    & none (data pipeline)
+    & seeds: 6/50 succeeded, used for RSI; Mimic/SkillGen itself: zero demonstrations, abandoned \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Deployment and System Identification}
+\label{subsec:method-transfer-real}
+
+\paragraph{Deployment precision.} The trained student is exported and compiled in FP16 for the Jetson Orin NX, reducing memory bandwidth and inference latency relative to FP32, consistent with standard mixed-precision behaviour on Tensor Core hardware. A systematic accuracy/throughput comparison across precisions was not performed; end-to-end validation on the real robot is ongoing (Section~\ref{subsec:transfer-real-deploy}).
+
+\subsubsection{Inspire RH56DFTP System Identification via CMA-ES}
+\label{sec:method-transfer-sysid}
+
+Accurately reproducing the Inspire RH56DFTP's actuation dynamics in simulation -- in particular the stiffness and damping governing each finger joint's position-control response -- is a prerequisite for sim-to-real transfer. This mirrors VIRAL's own treatment of dexterous-hand SysID~\cite{viral25}, which identifies armature, stiffness, and damping for the Unitree three-finger hand by replaying an identical real grasp-release sequence in simulation and minimizing trajectory discrepancy, motivated by the same observation that high-gear-ratio dexterous hands leave a substantial sim-to-real mismatch if gains are assumed from the datasheet; the optimizer used to solve that minimization is this thesis's own choice.
+
+\paragraph{Problem formulation.} The goal is $\boldsymbol{\theta} = \{K_{p,j}, K_{d,j}\}_{j=1}^{6}$ (stiffness/damping of the six actuated joints) such that simulated trajectories match the real hand's:
+\begin{equation}
+  \boldsymbol{\theta}^{*} = \operatorname*{arg\,min}_{\boldsymbol{\theta} \in \Theta} \; \mathcal{L}\!\left(\tau^{\text{real}},\, \tau^{\text{sim}}_{\boldsymbol{\theta}}\right),
+  \label{eq:sysid_problem}
+\end{equation}
+with $\mathcal{L}$ the MSE between real and simulated joint-position sequences. Since $\boldsymbol{\theta}\mapsto\tau^{\text{sim}}_{\boldsymbol{\theta}}$ passes through a physics simulator, $\mathcal{L}$ is non-convex and non-differentiable, ruling out gradient-based optimization.
+
+\paragraph{Optimizer: CMA-ES.} CMA-ES~\cite{hansen2001completely,hansen2016cma}, a derivative-free black-box optimizer for exactly this kind of objective, draws a population at each generation from a multivariate Gaussian,
+\begin{equation}
+  \boldsymbol{\theta}_i^{(g+1)} \sim \mathbf{m}^{(g)} + \sigma^{(g)}\,\mathcal{N}\!\left(\mathbf{0},\mathbf{C}^{(g)}\right), \quad i = 1,\dots,\lambda,
+  \label{eq:cmaes_sampling}
+\end{equation}
+updating the mean from the best-scoring candidates while the covariance and step-size adapt to the objective's correlation structure. CMA-ES requires minimal tuning, which matters given the ``poco ma buono'' discipline of Section~\ref{sec:method-design}: a SysID method that itself needed extensive tuning would defeat its own purpose.
+
+\paragraph{Experimental protocol.} A sinusoidal sweep of position targets is sent to each finger joint of the real hand, recorded via its SDK, and replayed in simulation under the current $\boldsymbol{\theta}$:
+\begin{equation}
+  \mathcal{L} = \frac{1}{T \cdot J} \sum_{t=1}^{T}\sum_{j=1}^{J} \bigl(q_{j,t}^{\text{real}} - q_{j,t}^{\text{sim}}\bigr)^{2},
+  \label{eq:cost_function}
+\end{equation}
+run with \texttt{pycma}, initialized at the midpoint of the search bounds. Search bounds, convergence, and the before/after error reduction on a held-out trajectory are in Chapter~\ref{chap:experiments_results}. This is distinct from the analytically derived fingertip effort limits used elsewhere (Section~\ref{sec:method-teacher-spaces}); the identified gains also close the loop with dynamics DR (Section~\ref{sec:method-teacher-dr}): DR trains robustness across a range of gains, SysID centres that range on the real hardware.
+
+\subsubsection{Camera Alignment and Visual Domain Randomization}
+\label{sec:method-transfer-camera}
+
+The visual channel is treated with the same real-to-sim discipline as the hand's actuation dynamics, following VIRAL's own camera-alignment strategy~\cite{viral25}. Intrinsics (focal length, focus distance, aperture) are matched to the manufacturer's specification~\cite{intelD400datasheet} rather than left at simulator defaults. Extrinsics, unlike intrinsics, are not reliably known from the datasheet alone -- they vary across units and drift over time -- so a lightweight real-to-sim extrinsics calibration (visually matching a rendered view against a real one) is performed before evaluation. This calibrated pose then centres the extrinsics-randomization component $\xi_{\text{vis}}$ of Section~\ref{sec:method-teacher-dr}: alignment fixes where the simulated camera should be on average, and randomization around it makes the resulting policy robust to the small unit-to-unit and time-varying deviations alignment alone cannot remove.
+
+% \paragraph{Domain adaptation as a complementary strategy.} Camera alignment and visual DR narrow, but do not eliminate, the sim-to-real gap. If a residual gap remains after deployment, teleoperated real demonstrations (Section~\ref{sec:method-student-teleop}) are the natural complementary strategy: rather than retraining from scratch, a modest set of real trajectories could adapt an already sim-trained student to the specific hardware unit and environment. This is noted as the point in the pipeline such adaptation would enter, not as a track evaluated here.
+
+\paragraph{Deployment pipeline.} On the robot, the policy runs in a single Python process on the Jetson Orin NX: the RGB frame is acquired with \texttt{pyrealsense2}, proprioception read from \texttt{rt/lowstate}, and assembled into $o^{\text{stud}}_t$ together with the echoed last action and the end-effector pose from forward kinematics (Pinocchio); the TensorRT-exported policy produces a $10$-step action chunk, consumed open-loop as in training, through the same relative joint-space interface used in simulation. Arm commands are published on \texttt{rt/arm\_sdk}~\cite{unitreeApplicationDevelopment} via \texttt{unitree\_sdk2\_python}~\cite{unitreeSDK2py} over CycloneDDS — the vendor arm-SDK/balance-controller path, whose command authority was found to depend on the robot's FSM state, not a raw low-level bypass. In the closed-loop arm-only trial, a safety filter sits between policy output and command, rate- and limit-clipping arm targets independently of the hand-synergy output (computed but never transmitted); the open-loop latency characterization of each layer (camera, state stream, command publish) did not involve the policy or this filter. Details and results in Chapter~\ref{chap:experiments_results}.
+
+\section{Explainability of the ACT Student Policy}
+\label{sec:method-xai}
+
+Explainability and error analysis were carried out only for the ACT student with the frozen DINOv3 ConvNeXt-Tiny backbone (winning backbone of the ablation, Section~\ref{sec:results-student-act-backbone}) and its trained channel adapter; the DAgger-BC track was not analyzed: its only available checkpoint is an undertrained, forcibly-stopped snapshot (budget exhaustion, iter~3634/20000), not representative of the method's potential. %so attributing its 0\% closed-loop success would not be meaningful.
+This section defines the methodology; resulting visualizations and scores are in Chapter~\ref{chap:experiments_results}.
+
+\subsection{Target Signal and Layer}
+\label{sec:method-xai-target}
+
+Attribution is computed on the backbone's last feature map before pooling, $A\in\mathbb{R}^{C\times H'\times W'}$ (the channel-adapter output the action head consumes). Two distinct target quantities are used, kept explicitly separate because they answer different questions: (i) the feature-map's $L_2$ energy $y_{\text{feat}}=\lVert A\rVert_2^2$, class-agnostic, used to characterize \emph{what the representation attends to} irrespective of any decision; (ii) a decoded action component $y_{\text{act}}$ (a hand-synergy term, $\alpha_{\text{fingers}}$ or $\alpha_{\text{thumb}}$, read off the first open-loop step), used whenever the explained quantity must be the actual control decision.
+
+\subsection{Visual Attribution: Grad-CAM, Input Gradient, and Integrated Gradients}
+\label{sec:method-xai-attribution}
+
+\paragraph{Grad-CAM / EigenCAM (representation-level, class-agnostic).} Following~\cite{selvaraju2017gradcam}, each channel of $A$ is weighted by the average gradient of a target $y$ with respect to it,
+\begin{equation}
+  w_c=\frac{1}{H'W'}\sum_{i,j}\frac{\partial y}{\partial A^c_{ij}}, \qquad
+  L_{\text{Grad-CAM}}=\operatorname{ReLU}\!\Bigl(\sum_c w_c A^c\Bigr).
+  \label{eq:method-xai-gradcam}
+\end{equation}
+Here $y=y_{\text{feat}}$: these maps are computed on the backbone alone, never on the action head, and are used solely to localize where the off-the-shelf HF DINOv3 backbone and the same backbone after adapter training (inside ACT) place their energy, alongside a linear CKA score~\cite{kornblith2019cka} quantifying how much training re-modulated the pretrained representation.
+
+\paragraph{Input Gradient and Integrated Gradients (decision-level).} The decision itself is explained with a plain gradient map, $S_i(I)=\partial y_{\text{act}}/\partial I_i$, and with Integrated Gradients~\cite{sundararajan2017integratedgradients}, which accumulates the same gradient along the straight-line path from a baseline $I'$ to the observation $I$:
+\begin{equation}
+  \mathrm{IG}_i(I)=(I_i-I'_i)\int_0^1 \frac{\partial y_{\text{act}}}{\partial I_i}\bigl(I'+\alpha(I-I')\bigr)\,d\alpha
+  \;\approx\; (I_i-I'_i)\,\frac{1}{m}\sum_{s=1}^{m}\frac{\partial y_{\text{act}}}{\partial I_i}\Bigl(I'+\tfrac{s}{m}(I-I')\Bigr),
+  \label{eq:method-xai-ig}
+\end{equation}
+with $m=32$ steps and $I'$ either the zero image or a Gaussian-blurred $I$ (both implemented; zero is the default). $S$ is coarse and cheap, $\mathrm{IG}$ pixel-precise and costlier; the two are action-specific, unlike the Grad-CAM maps above.
+
+\paragraph{Causal link check.} Because Grad-CAM never sees the action head, the link between representation-level and decision-level attribution is instead tested directly: Pearson correlation and cosine similarity between the (class-agnostic) feature-saliency map and the (action-specific) input-gradient map on the same frame. A high correlation supports that the adapter re-weights the regions the action head actually uses; a low one is reported as a discussion point, not assumed to be an error.
+
+\subsection{Counterfactual and Occlusion Analysis}
+\label{sec:method-xai-counterfactual}
+
+All three gradient-based maps show correlation, not causal use; no scene-level intervention (removing, displacing, or re-texturing the object and re-rendering) was carried out in this work, so causal claims stop at this analysis. The one counterfactual actually run is occlusion~\cite{zeiler2014occlusion}: a patch $R$ (sliding window, fixed stride) is replaced by a constant baseline and $\Delta y_{\text{act}}=y_{\text{act}}(I)-y_{\text{act}}(I_R)$ measured as $R$ sweeps object, container, and background.
+
+\subsection{Offline Error Analysis}
+\label{sec:method-xai-error-analysis}
+
+Error analysis runs offline on the held-out test split (same $50$/$450$ episode split, seed, and $\mathrm{CUT}=250$ frame-per-episode cutoff as training/validation), on model rollout predictions against the teacher-labeled actions, without hardware. Four views are produced: (i) a per-action-dimension breakdown (MAE over the predicted chunk, one boxplot per of the $9$ action components); (ii) failure-mode clustering, via $k$-means on standardized $9$-d per-frame error vectors with a $2$D PCA projection for visualization, reporting each cluster's dominant error dimensions and its highest-$L_2$-error representative frames; (iii) error against a task-phase proxy, the frame's position within its episode ($\mathrm{local\_frame}/\mathrm{CUT}$, declared as a positional proxy, not a semantic approach/grasp/lift label); (iv) a saliency-versus-error check restricted to the top-/bottom-$K$ frames by $L_2$ error %(full-test-set saliency being too costly),
+, comparing mean feature-saliency energy (Section~\ref{sec:method-xai-attribution}) between the worst-$K$ and best-$K$ groups.
+
+% \subsection{Grounding Against Privileged Evidence}
+% \label{sec:method-xai-grounding}
+
+% A literal teacher-student comparison is unavailable (the teacher never observes pixels); instead, the teacher's privileged object/goal pose is used as ground truth to check whether the student's attribution mass falls inside the projected object/goal footprint rather than on a spurious correlate (table texture, shadow, camera-mount artefact) — a weakly-supervised localization check. The within-ACT causal-link Pearson score (Section~\ref{sec:method-xai-attribution}) is the complementary, model-internal check; no second trained backbone or track was explained, so no cross-architecture agreement claim is made here.
+
+\section{Alternative and Exploratory Pipelines}
+\label{sec:alternative-pipelines}
+
+\subsection{Alternative Route: Kinesthetic-Demonstration ACT}
+\label{subsec:kinesthetic-act}
+
+Alongside the synthetic, teacher-generated demonstrations of Section~\ref{sec:method-demo}, a second, independent route to a vision-based policy was explored: training ACT directly on real, kinesthetically-taught demonstrations, with no simulation and no teacher in the loop. This route was pursued in parallel with, not sequentially after, the main pipeline, using the window in which the left arm-hand pair was still fully functional (Section~\ref{sec:method-design}); it is reported here as an exploratory side-branch, evaluated with deliberately lighter methodological rigor than the primary teacher-student pipeline, and interrupted before completion by the same network fault on the left Inspire hand documented in Section~\ref{sec:results-hardware-faults}.
+
+\paragraph{Motivation and relation to teleoperation.} Real demonstration data was targeted from the outset of this route through live teleoperation, first via a MediaPipe-based retargeting pipeline and later via a Meta Quest~3 VR interface (Section~\ref{sec:method-student-teleop}). Neither reached the point of producing usable task demonstrations: both were still infrastructure-hardening efforts (retargeting stability, network/driver issues) when the hand hardware faults intervened. Kinesthetic teaching was adopted as a pragmatic substitute precisely because it does not depend on this infrastructure: an operator directly backdrives the arm, so the recorded trajectory is exactly the achieved robot motion, not a retargeted approximation of a human demonstrator's motion.
+
+\paragraph{Data collection.} Two custom scripts, \texttt{teach\_and\_record.py} and \texttt{teach\_and\_replay.py}, extend the robot's built-in ``demo teaching'' feature -- which records only the arm, with no hook for third-party data -- to log the arm trajectory and the binary hand state on a single shared clock. During recording the arm is held in zero-torque mode (\texttt{kp=0}, backdrivable) and its joint encoders are sampled at 50\,Hz while an operator physically guides it through the task; hand open/close events are logged as discrete, timestamped toggles from a keyboard trigger, on the same timeline. Because the built-in feature's own PD-tracked replay left a small residual bias once gravity compensation (via Pinocchio/RNEA, reusing the reduced-arm model already built for the live teleoperation IK pipeline) was added -- diagnosed as being partly systemic and partly a repeatable, dynamics-independent bias of a few centimetres, most plausibly mechanical play concentrated at the wrist, and set aside as out of scope for a software fix -- the joint trajectory used for the dataset is the \emph{taught} one (encoder ground truth under zero torque), not a re-tracked replay of it, avoiding this bias entirely at the data-collection stage. Camera frames from the head-mounted RealSense D435i are streamed separately over ZMQ and merged onto the same 50\,Hz timeline through a non-blocking shared-frame mechanism (empirically validated at 932/932 aligned samples on a representative episode, mean inter-frame gap 20\,ms). A separate, operator-free autonomous replay of each taught trajectory is used to produce the video actually stored in the dataset, so that the operator's own arm and hand are never visible in the training images -- the raw teaching recording is discarded for this purpose.
+
+\paragraph{Dataset.} Episodes are converted to the LeRobotDataset~v3 schema with a dual state/\allowbreak action representation: a 14-dimensional continuous arm vector and a 1-dimensional \emph{binary, hold-value} hand encoding -- forward-filled between consecutive toggle events rather than pulsed only at the toggle instant, since a pulsed encoding was identified in advance as producing a hand-closure signal too rare to learn reliably -- concatenated into a 15-dimensional vector for zero-configuration compatibility with generic LeRobot training scripts. Of 32 candidate episodes, 22 were discarded (missing a clean autonomous replay, or an empty task label), leaving 10 episodes (12{,}294 frames, $\sim$4~minutes) under a single task string, a dataset an order of magnitude smaller than the synthetic corpus of Section~\ref{sec:method-demo}.
+
+\paragraph{Policy and training configuration.} ACT is trained with the stock LeRobot training script and a jointly fine-tuned ResNet-18 backbone -- not the frozen-DINOv3 configuration of Section~\ref{sec:method-student-act-input}, since this route was not intended to reproduce the main ablation, but to test the direct-imitation route on its own terms -- at LeRobot's default hyperparameters (chunk size and re-planning horizon both 100, i.e.\ no chunk overlap; CVAE with $\beta=10$). No evaluation environment or held-out validation protocol was configured: only the training loss was monitored. This is a deliberate scope decision, not an oversight -- the ``poco ma buono'' discipline of predefined kill-criteria (Section~\ref{sec:method-design}) was reserved for the primary pipeline, where the compute and time cost of a run justified it; here the goal was a fast existence check of the direct-imitation route on real data, not a tuned baseline.
+
+\paragraph{Offline verification before any real-robot test.} Before attempting inference on hardware, an offline diagnostic script compared the policy's predicted action against the recorded action on a training episode -- zero hardware risk, the same precautionary principle behind the sim-to-sim gate of Section~\ref{sec:method-transfer-simsim} applied here to a real, safety-critical arm instead of a simulator. This surfaced a genuine bug, not a policy-quality issue: the predicted hand value fell far outside $[0,1]$ (e.g.\ $-0.54$, $1.73$), and the pattern matched almost exactly the \emph{un-denormalized} z-score of the true action distribution. In this version of LeRobot, action normalization is not carried by the policy object but by separate \texttt{preprocessor}/\texttt{postprocessor} objects that must be constructed explicitly and applied around inference; once this was identified and corrected, mean absolute action error dropped from 0.475 to 0.163 ($-66\%$). A residual, left-arm-specific error component was investigated and two plausible causes were explicitly tested and ruled out by direct measurement rather than assumed away: chunk staleness (the error was flat across the chunk's re-planning horizon, not growing toward its end) and stochastic latent sampling (the same observation queried twice produced bit-identical output, confirming deterministic inference). The right arm's much lower error is not evidence of higher policy quality on that side: the task is single-arm, so the right arm is nearly static in every demonstration and trivial to predict.
+
+\paragraph{First live-inference attempt.} A dedicated inference script, built with hardware-safety defaults absent from the pure trajectory-replay scripts above -- a dry-run mode by default, an explicit \texttt{--live} flag required to command real motion, a per-tick clamp on the commanded joint delta on top of the static joint-limit clamp, and a maximum-duration safeguard -- was used for the first closed-loop test. Under a conservative clamp, the policy's commanded action saturated the clamp on effectively every control tick, and the net reduction in distance to a plausible target was accompanied, on visual inspection, by oscillation without a clearly committed direction of motion, rather than a clean approach; the hand output likewise never committed near $0$ or $1$ (observed in the $0.3$--$0.6$ range) even under real motion, ruling out a frozen-image artifact of the dry run as the explanation. Instrumentation was added to distinguish a chunking/re-planning-rate cause from a policy-quality cause (queue-length logging, a planned isolation test at a re-planning rate of every step), but this investigation was interrupted before completion by the left Inspire hand becoming unreachable over the network -- the same fault reported in Section~\ref{sec:results-hardware-faults} as the one that currently blocks real deployment of the main pipeline. No closed-loop success metric was therefore obtained for this route; what is reported here is the debugging trail up to that point, not a completed evaluation.
+
+\subsection{Alternative Pipelines and Exploratory Groundwork}
+\label{sec:method-student-teleop}
+
+\paragraph{Teleoperation.} Teleoperation remains the most direct way to collect real demonstrations on a humanoid robot, at the cost of a non-trivial hardware and software stack~\cite{darvish2023teleoperation}. Live teleoperation was investigated at length as the intended source of real demonstrations, first through a MediaPipe-based human-pose retargeting pipeline and, after that pipeline's retargeting instability proved hard to close out within the time remaining for the thesis, through a VR interface (Meta Quest~3). Neither reached the stage of producing usable task demonstrations: the MediaPipe route was set aside for a combination of engineering difficulty and the project's remaining time budget, before the hand hardware faults became the limiting factor; the Quest~3 route reached working arm control, but by then the left Inspire hand's own network fault (Section~\ref{sec:results-hardware-faults}) was already blocking it, independently of the teleoperation stack itself. Both are reported here as groundwork rather than as a fourth end-to-end strategy alongside those of Sections~\ref{sec:method-teacher}--\ref{sec:method-student} and Section~\ref{subsec:kinesthetic-act}, none of which they reached parity with in terms of producing usable data; kinesthetic teaching (Section~\ref{subsec:kinesthetic-act}) was adopted as the pragmatic substitute specifically because it does not depend on this still-unstable infrastructure.
+
+\paragraph{Live MediaPipe teleoperation (external, tripod-mounted camera).} A separate, real-time teleoperation pipeline was explored as a data-collection route for the learning-based strategies of this thesis: a fixed, tripod-mounted external RealSense D435i observes the operator, whose arm pose is retargeted via MediaPipe and mirrored by the robot's arm in real time, with a small closed-loop latency; a Meshcat visualization was used alongside for simulated inspection during development. This pipeline is distinct from the Quest~3 VR route below -- it does not use the head camera or a VR client -- and was pursued specifically as a candidate demonstration-collection front end for imitation learning, not as an end-to-end task strategy in its own right.
+
+\paragraph{VR teleoperation (Meta Quest~3, ~\cite{xrTeleopWiki}).} A second teleoperation route was set up using \texttt{xr\_teleoperate} with the \texttt{televuer}/\texttt{teleimager} stack and a Meta Quest~3 headset, streaming the head camera to the operator and retargeting hand/arm tracking to the robot. Arm teleoperation was achieved successfully with this setup; the Inspire hand could not be exercised through it, since by the time the pipeline was working the hand's own network fault (Section~\ref{sec:results-hardware-faults}) was already blocking it, independently of the teleoperation stack itself.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.48\linewidth}
+    \centering
+    \includegraphics[height=\linewidth, angle=-90, origin=c]{figures/methodology/meta_quest3_2.jpg}
+    \caption{Meta Quest~3 headset and controllers.}
+    \label{fig:method-quest3-device}
+  \end{subfigure}%
+  \hspace{\fill}%
+  \begin{subfigure}[b]{0.48\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/methodology/quest_operatore.jpg}
+    \caption{Operator wearing the Quest~3 during teleoperation, with the Unitree G1 visible in the background.}
+    \label{fig:method-quest3-operator}
+  \end{subfigure}
+  \caption[Quest 3 teleoperation setup.]{Teleoperation setup: (a) the Meta Quest~3 operator client; (b) the operator during a teleoperation session, with the humanoid robot visible.}
+  \label{fig:method-quest3-teleop}
+\end{figure}
+
+Teleoperation proper remains a natural future extension of this pipeline in two distinct roles, not one. First, as a \emph{dataset} source in its own right: real, on-robot trajectories could directly supplement or eventually replace the synthetic demonstrations of Section~\ref{sec:method-demo}, at a scale the manual RSI-seed generation of Section~\ref{sec:method-teacher-rsi} cannot reach, and without inheriting the residual sim-to-real gap that any teacher generated demonstration carries by construction. Second, and distinctly, as a \emph{domain-adaptation} target: rather than replacing the sim-trained students outright, a modest set of real teleoperated trajectories could be used to fine-tune a policy already trained in simulation (Section~\ref{subsec:method-transfer-real}), closing whatever residual gap the camera alignment and domain randomization of this chapter do not, without discarding everything those mechanisms already provide. Both roles are noted here as scope for future work; a fuller discussion of what was and was not validated on real hardware is deferred to Chapter~\ref{chap:discussion}.
+
+\paragraph{VLM-guided finite-state machine.} A second non-learning alternative was carried to prototype stage, not merely considered: a vision-language model performs open-vocabulary object localization on the head camera feed from a text query naming the object and the container, and hands the resulting 3D target to a hand-scripted finite-state machine (\texttt{PREGRASP}$\to$\texttt{APPROACH}$\to$\texttt{CLOSE}$\to$\texttt{LIFT}$\to$\texttt{MOVE\_TO\_BOX}$\to$\texttt{PLACE}$\to$\texttt{OPEN}$\to$\texttt{RETREAT}), each transition a Cartesian IK target solved by the same real-robot IK solver used for live teleoperation, not a learned policy. The wrist orientation is held at a single, fixed quaternion for the entire cycle, calibrated once by manually placing the arm in passive mode at the desired grasp pose and reading it back through forward kinematics, rather than being actively planned per phase. The prototype reaches the grasp state reliably but is unreliable at the lift transition immediately after it; the proximate cause is that a single static orientation, adequate for a quasi-static grasp, is not necessarily the one that best resists the acceleration of the lift, so the grip is more prone to slipping there than while holding. This is a distinct manifestation of the same underlying difficulty encountered independently in the simulated scripted-demonstration generator used for the RSI reference buffer (Section~\ref{sec:method-teacher-rsi}): there, the wrist orientation had to be actively re-planned across phases (a different target quaternion for grasp than for transport, interpolated by SLERP) and was found unstable enough during transport that the wrist joints are deliberately frozen (``wrist-lock'') once the lift is reached, rather than left under closed-loop IK control. Both routes are implemented independently -- one drives the real robot's own IK solver with a constant target, the other drives a simulated Differential-IK controller with a time-varying one -- but both surfaced wrist orientation as the hard part of this task, not the reach or the transport itself. A second, independent limitation compounds the FSM's issue at the motion level: every primitive is a scripted point-to-point Cartesian trajectory, not a learned closed-loop policy, so the resulting motion is deliberately safe and repeatable but visibly non-fluid -- closer to a fixed-base industrial arm's motion profile than to the compliant, reactive behaviour a humanoid platform's redundancy in principle allows. Resolving the wrist-orientation issue and replacing the scripted primitives with the closed-loop student policy of Section~\ref{sec:method-student} in place of the hand-authored FSM transitions are both natural next steps, discussed as future work in Chapter~\ref{chap:discussion}.
+
+\paragraph{Scripted seeds with Mimic/SkillGen augmentation.} The scripted Differential-IK controller used to seed the RSI reference buffer (Section~\ref{sec:method-teacher-rsi}) only produced a usable demonstration on 6 of 50 scripted attempts (12\%), chiefly because the Diff-IK grasp primitive does not robustly solve the wrist orientation (quaternion) for the pinch grasp on this geometry -- the same issue that limits the VLM-guided FSM above; the surviving 6 were sufficient for RSI, which needs only a handful of valid reference states rather than a large dataset. Augmenting this small set with Isaac Lab Mimic/SkillGen -- which recombines and replays seed trajectories across randomized scenes to synthesize a larger demonstration set -- was explored separately as a way to get more mileage out of these same seeds, and was prototyped and then abandoned, but for a distinct reason: Mimic/SkillGen failed to produce any usable demonstration at all, not a degraded or partial set. The cause was an integration mismatch between Mimic/SkillGen and the scripts used to generate the seed demonstrations -- in particular, the action-space convention the generation scripts operated in was not the one Mimic/SkillGen's own replay-and-randomize pipeline expected, and resolving this would have required a dedicated integration wrapper rather than a parameter change. This route was dropped in favour of the RL teacher as the demonstration source, independently of the Diff-IK seeds' own 12\% success rate.

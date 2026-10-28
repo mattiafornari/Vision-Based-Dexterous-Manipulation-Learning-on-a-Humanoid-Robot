@@ -1,0 +1,69 @@
+============================================================
+[DEBUG LOOP] seed=0
+============================================================
+[DEBUG R00] rollout start seed=0
+[DEBUG R01] BEFORE env.reset()
+Setting seed: 0
+[DEBUG R02] AFTER env.reset()
+[DEBUG R03] reset_history(None)
+[DEBUG R04] BEFORE first act()
+[DEBUG R04] obs type = <class 'dict'>
+[DEBUG R04] obs keys = ['teacher', 'student', 'policy', 'vision']
+[DEBUG R04] student obs shape = (64, 36)
+[DEBUG R04] rgb shape = (64, 240, 424, 3)
+[DEBUG R05] AFTER first act(); action shape=(64, 9)
+[DEBUG R06] action after clamp shape=(64, 9)
+[DEBUG R07] AFTER first env.step()
+2026-09-16T08:23:22Z [39,591ms] [Warning] [carb] Client gpu.foundation.plugin has acquired [gpu::unstable::IMemoryBudgetManagerFactory v0.1] 100 times. Consider accessing this interface with carb::getCachedInterface() (Performance warning)
+[DEBUG R08] rollout finished
+[student seed 0] SR=0.777 scratch=0.777 jerk=8.946
+
+============================================================
+[DEBUG LOOP] seed=1
+============================================================
+[DEBUG R00] rollout start seed=1
+[DEBUG R01] BEFORE env.reset()
+Setting seed: 1
+[DEBUG R02] AFTER env.reset()
+[DEBUG R03] reset_history(None)
+[DEBUG R04] BEFORE first act()
+[DEBUG R04] obs type = <class 'dict'>
+[DEBUG R04] obs keys = ['teacher', 'student', 'policy', 'vision']
+[DEBUG R04] student obs shape = (64, 36)
+[DEBUG R04] rgb shape = (64, 240, 424, 3)
+[DEBUG R05] AFTER first act(); action shape=(64, 9)
+[DEBUG R06] action after clamp shape=(64, 9)
+[DEBUG R07] AFTER first env.step()
+[DEBUG R08] rollout finished
+[student seed 1] SR=0.754 scratch=0.754 jerk=9.202
+
+============================================================
+[DEBUG LOOP] seed=2
+============================================================
+[DEBUG R00] rollout start seed=2
+[DEBUG R01] BEFORE env.reset()
+Setting seed: 2
+[DEBUG R02] AFTER env.reset()
+[DEBUG R03] reset_history(None)
+[DEBUG R04] BEFORE first act()
+[DEBUG R04] obs type = <class 'dict'>
+[DEBUG R04] obs keys = ['teacher', 'student', 'policy', 'vision']
+[DEBUG R04] student obs shape = (64, 36)
+[DEBUG R04] rgb shape = (64, 240, 424, 3)
+[DEBUG R05] AFTER first act(); action shape=(64, 9)
+[DEBUG R06] action after clamp shape=(64, 9)
+[DEBUG R07] AFTER first env.step()
+[DEBUG R08] rollout finished
+[student seed 2] SR=0.770 scratch=0.770 jerk=9.243
+[DEBUG AGG] aggregating
+[DEBUG SAVE] writing /workspace/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/student_eval_results/eval_student_3600_heldout.json
+[DEBUG SAVE] JSON written
+
+| policy | SR pooled | Wilson 95% | SR ± std(seed) | jerk RMS | limit viol |
+|---|---:|---|---:|---:|---:|
+| student | 0.767 | [0.736, 0.795] | 0.767 ± 0.010 | 9.130 | 0.0196 |
+
+JSON: /workspace/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/student_eval_results/eval_student_3600_heldout.json
+[DEBUG CLOSE 00] env.close()
+[DEBUG CLOSE 01] env closed
+[DEBUG APP] closing SimulationApp

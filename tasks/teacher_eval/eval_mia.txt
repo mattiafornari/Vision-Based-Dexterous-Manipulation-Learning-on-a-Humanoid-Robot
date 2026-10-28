@@ -1,0 +1,63 @@
++-----------+----------+
+
+[INFO]: Completed setting up the environment...
+[INFO] Not a TorchScript file (error: RuntimeError), loading as regular checkpoint...
+[INFO] Loading model checkpoint from: /home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/checkpoints_teacher/teacher_v30/model_17400.pt
+Actor MLP: SimpleMLP(
+  (layers): Sequential(
+    (0): Linear(in_features=49, out_features=256, bias=True)
+    (1): ELU(alpha=1.0)
+    (2): Linear(in_features=256, out_features=128, bias=True)
+    (3): ELU(alpha=1.0)
+    (4): Linear(in_features=128, out_features=64, bias=True)
+    (5): ELU(alpha=1.0)
+    (6): Linear(in_features=64, out_features=9, bias=True)
+  )
+)
+Critic MLP: SimpleMLP(
+  (layers): Sequential(
+    (0): Linear(in_features=63, out_features=256, bias=True)
+    (1): ELU(alpha=1.0)
+    (2): Linear(in_features=256, out_features=128, bias=True)
+    (3): ELU(alpha=1.0)
+    (4): Linear(in_features=128, out_features=64, bias=True)
+    (5): ELU(alpha=1.0)
+    (6): Linear(in_features=64, out_features=1, bias=True)
+  )
+)
+[INFO] Successfully loaded regular checkpoint
+[INFO] Successfully exported policy to JIT and ONNX
+[INFO] Running evaluation...
+[pickplace_eval_metrics] episodi completati: 64 (30s trascorsi)
+[pickplace_eval_metrics] episodi completati: 128 (59s trascorsi)
+[pickplace_eval_metrics] episodi completati: 192 (88s trascorsi)
+[pickplace_eval_metrics] episodi completati: 256 (117s trascorsi)
+[pickplace_eval_metrics] episodi completati: 320 (147s trascorsi)
+[INFO] Target episodi pick&place raggiunto (320), interrompo.
+
+======================================================================
+PICKPLACE TEACHER EVAL — riepilogo
+======================================================================
+Episodi valutati: 320
+
+Success rate per fase:
+  near            100.0%
+  touch           100.0%
+  thumb_grasp     100.0%
+  lift            100.0%
+  release         100.0%
+  success          97.5%
+  lift_sustained_2s    0.0%
+
+Drop dopo il lift:  35.9%
+Termination breakdown: {'time_out': 1.0}
+Cycle time (successi, n=312): 1.87s ± 0.14s
+
+Motion quality (per gruppo di giunti):
+  [arm] jerk_rms=1143.55 rad/s^3  accel_rms=15.01 rad/s^2  limit_violation_rate=0.061%
+  [hand] jerk_rms=957.54 rad/s^3  accel_rms=15.59 rad/s^2  limit_violation_rate=0.316%
+
+Action rate RMS: 0.5718  Action accel RMS: 0.7341
+======================================================================
+
+[pickplace_eval_metrics] salvato: /home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/teacher_eval/logs/eval_v30/pickplace_metrics_seed0.json

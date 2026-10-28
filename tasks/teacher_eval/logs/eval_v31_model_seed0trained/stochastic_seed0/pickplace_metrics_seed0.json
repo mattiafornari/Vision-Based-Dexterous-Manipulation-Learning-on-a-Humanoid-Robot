@@ -1,0 +1,143 @@
+{
+  "provenance": {
+    "checkpoint": "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/checkpoints_teacher/teacher_v31_seed0/model_17400.pt",
+    "task": "Isaac-PickPlace-G1-InspireFTP-Teacher-Flat-v0",
+    "eval_config": "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/teacher_eval/pickplace_eval_stochastic.yaml",
+    "eval_seed": 0,
+    "num_envs": 16,
+    "timestamp": "2026-09-21T16:52:59"
+  },
+  "num_episodes": 320,
+  "phase_success_rate": {
+    "near": 1.0,
+    "touch": 0.834375,
+    "thumb_grasp": 0.6,
+    "lift": 0.9375,
+    "release": 0.83125,
+    "success": 0.765625
+  },
+  "lift_sustained_2s_rate": 0.06875,
+  "dropped_after_lift_rate": 0.13125,
+  "termination_breakdown": {
+    "time_out": 0.996875,
+    "object_dropping": 0.003125
+  },
+  "cycle_time_s": {
+    "mean": 1.6186122448979592,
+    "std": 1.123819885640162,
+    "n": 245
+  },
+  "grip_at_liftoff": {
+    "mean": 0.3367653718800284,
+    "std": 0.2802103720746827,
+    "n": 300
+  },
+  "grasp_slip_m": {
+    "mean": 0.1965179320362707,
+    "std": 0.12519791887984083,
+    "n": 300
+  },
+  "min_tip_sdf_m": {
+    "mean": -0.03134387432946824,
+    "std": 0.0022645523481430035,
+    "n": 320
+  },
+  "motion_quality": {
+    "arm": {
+      "joint_accel_rms": 21.00977102574455,
+      "joint_jerk_rms": 1696.364623227598,
+      "limit_violation_rate": 0.007727678571428571
+    },
+    "hand": {
+      "joint_accel_rms": 20.23905755538136,
+      "joint_jerk_rms": 1269.9148677845844,
+      "limit_violation_rate": 0.013764322916666667
+    }
+  },
+  "torque_per_joint": {
+    "arm": {
+      "left_shoulder_pitch_joint": {
+        "max_Nm": 101.69058990478516,
+        "rms_Nm": 3.8330233097076416,
+        "effort_limit_sim_Nm": 300.0,
+        "pct_of_limit": 33.896863301595054
+      },
+      "left_shoulder_roll_joint": {
+        "max_Nm": 180.5720672607422,
+        "rms_Nm": 6.514210224151611,
+        "effort_limit_sim_Nm": 300.0,
+        "pct_of_limit": 60.19068908691406
+      },
+      "left_shoulder_yaw_joint": {
+        "max_Nm": 110.3830795288086,
+        "rms_Nm": 1.7824498414993286,
+        "effort_limit_sim_Nm": 300.0,
+        "pct_of_limit": 36.794359842936196
+      },
+      "left_elbow_joint": {
+        "max_Nm": 130.3701934814453,
+        "rms_Nm": 2.1913537979125977,
+        "effort_limit_sim_Nm": 300.0,
+        "pct_of_limit": 43.45673116048177
+      },
+      "left_wrist_yaw_joint": {
+        "max_Nm": 76.5846176147461,
+        "rms_Nm": 1.4941630363464355,
+        "effort_limit_sim_Nm": 300.0,
+        "pct_of_limit": 25.52820587158203
+      },
+      "left_wrist_roll_joint": {
+        "max_Nm": 89.97151947021484,
+        "rms_Nm": 1.2821481227874756,
+        "effort_limit_sim_Nm": 300.0,
+        "pct_of_limit": 29.990506490071617
+      },
+      "left_wrist_pitch_joint": {
+        "max_Nm": 84.22441101074219,
+        "rms_Nm": 1.7402489185333252,
+        "effort_limit_sim_Nm": 300.0,
+        "pct_of_limit": 28.074803670247395
+      }
+    },
+    "hand": {
+      "L_index_proximal_joint": {
+        "max_Nm": 0.4000000059604645,
+        "rms_Nm": 0.12182788550853729,
+        "effort_limit_sim_Nm": 0.4000000059604645,
+        "pct_of_limit": 100.0
+      },
+      "L_middle_proximal_joint": {
+        "max_Nm": 0.4000000059604645,
+        "rms_Nm": 0.12418832629919052,
+        "effort_limit_sim_Nm": 0.4000000059604645,
+        "pct_of_limit": 100.0
+      },
+      "L_pinky_proximal_joint": {
+        "max_Nm": 0.4000000059604645,
+        "rms_Nm": 0.10829129815101624,
+        "effort_limit_sim_Nm": 0.4000000059604645,
+        "pct_of_limit": 100.0
+      },
+      "L_ring_proximal_joint": {
+        "max_Nm": 0.4000000059604645,
+        "rms_Nm": 0.11555330455303192,
+        "effort_limit_sim_Nm": 0.4000000059604645,
+        "pct_of_limit": 100.0
+      },
+      "L_thumb_proximal_yaw_joint": {
+        "max_Nm": 0.6000000238418579,
+        "rms_Nm": 0.05962535738945007,
+        "effort_limit_sim_Nm": 0.6000000238418579,
+        "pct_of_limit": 100.0
+      },
+      "L_thumb_proximal_pitch_joint": {
+        "max_Nm": 0.5,
+        "rms_Nm": 0.1479092240333557,
+        "effort_limit_sim_Nm": 0.0,
+        "pct_of_limit": null
+      }
+    }
+  },
+  "action_rate_rms": 0.5320464359243318,
+  "action_accel_rms": 0.6554009049953068
+}

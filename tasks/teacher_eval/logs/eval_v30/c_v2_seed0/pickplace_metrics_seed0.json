@@ -1,0 +1,58 @@
+{
+  "provenance": {
+    "checkpoint": "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/checkpoints_teacher/teacher_v30/model_17400.pt",
+    "task": "Isaac-PickPlace-G1-InspireFTP-Teacher-Flat-v0",
+    "eval_config": "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/teacher_eval/pickplace_eval_c_v2_dr_only.yaml",
+    "eval_seed": 0,
+    "num_envs": 16,
+    "timestamp": "2026-09-01T16:22:49"
+  },
+  "num_episodes": 320,
+  "phase_success_rate": {
+    "near": 1.0,
+    "touch": 1.0,
+    "thumb_grasp": 1.0,
+    "lift": 0.99375,
+    "release": 0.99375,
+    "success": 0.975
+  },
+  "lift_sustained_2s_rate": 0.0,
+  "dropped_after_lift_rate": 0.01875,
+  "termination_breakdown": {
+    "time_out": 1.0
+  },
+  "cycle_time_s": {
+    "mean": 1.8817307692307692,
+    "std": 0.17119737994317635,
+    "n": 312
+  },
+  "grip_at_liftoff": {
+    "mean": 0.7920196753159259,
+    "std": 0.1761804418212133,
+    "n": 318
+  },
+  "grasp_slip_m": {
+    "mean": 0.17646595540474047,
+    "std": 0.01938965423336482,
+    "n": 318
+  },
+  "min_tip_sdf_m": {
+    "mean": -0.024449074966832997,
+    "std": 0.0029370093764517994,
+    "n": 320
+  },
+  "motion_quality": {
+    "arm": {
+      "joint_accel_rms": 15.332098353314468,
+      "joint_jerk_rms": 1165.4730567224187,
+      "limit_violation_rate": 0.0017377232142857142
+    },
+    "hand": {
+      "joint_accel_rms": 15.897126608214391,
+      "joint_jerk_rms": 980.7879673657409,
+      "limit_violation_rate": 0.0033151041666666667
+    }
+  },
+  "action_rate_rms": 0.6114515315722795,
+  "action_accel_rms": 0.7960532509650835
+}

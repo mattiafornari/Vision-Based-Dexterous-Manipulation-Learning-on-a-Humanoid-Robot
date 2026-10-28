@@ -1,0 +1,70 @@
+{
+  "n_seeds": 3,
+  "per_seed_source": [
+    "eval_student_seed0.json",
+    "eval_student_seed1.json",
+    "eval_student_seed2.json"
+  ],
+  "sr/near_mean": 1.0,
+  "sr/near_std": 0.0,
+  "sr/touch_mean": 0.7666666666666666,
+  "sr/touch_std": 0.00294627825494399,
+  "sr/thumb_grasp_mean": 0.31145833333333334,
+  "sr/thumb_grasp_std": 0.018807781338820623,
+  "sr/lift_mean": 0.0,
+  "sr/lift_std": 0.0,
+  "sr/release_mean": 0.0,
+  "sr/release_std": 0.0,
+  "sr/success_mean": 0.0,
+  "sr/success_std": 0.0,
+  "sr/lift_sustained_2s_mean": 0.0,
+  "sr/lift_sustained_2s_std": 0.0,
+  "dropped_after_lift_rate_mean": 0.0,
+  "dropped_after_lift_rate_std": 0.0,
+  "cycle_time_s_mean": null,
+  "cycle_time_s_std": null,
+  "grip_at_liftoff_mean": null,
+  "grip_at_liftoff_std": null,
+  "grasp_slip_m_mean": null,
+  "grasp_slip_m_std": null,
+  "min_tip_sdf_m_mean": -0.025420918282664694,
+  "min_tip_sdf_m_std": 2.7677046454504593e-05,
+  "action_rate_rms_mean": 0.5079169781790561,
+  "action_rate_rms_std": 0.001102608572484717,
+  "action_accel_rms_mean": 0.6626040254857357,
+  "action_accel_rms_std": 0.000761489505684564,
+  "motion_quality": {
+    "arm": {
+      "joint_accel_rms_mean": 11.304496021952346,
+      "joint_accel_rms_std": 0.09929091844520369,
+      "joint_jerk_rms_mean": 851.4109711575585,
+      "joint_jerk_rms_std": 10.192938263990325,
+      "limit_violation_rate_mean": 0.07226971726190477,
+      "limit_violation_rate_std": 0.0005513711653754782
+    },
+    "hand": {
+      "joint_accel_rms_mean": 11.962179632702698,
+      "joint_accel_rms_std": 0.0673846337530725,
+      "joint_jerk_rms_mean": 620.7571096970727,
+      "joint_jerk_rms_std": 3.3466017796350296,
+      "limit_violation_rate_mean": 0.05035546875,
+      "limit_violation_rate_std": 0.0004400155544421608
+    }
+  },
+  "num_episodes_per_seed": [
+    320,
+    320,
+    320
+  ],
+  "termination_breakdown_per_seed": [
+    {
+      "time_out": 1.0
+    },
+    {
+      "time_out": 1.0
+    },
+    {
+      "time_out": 1.0
+    }
+  ]
+}

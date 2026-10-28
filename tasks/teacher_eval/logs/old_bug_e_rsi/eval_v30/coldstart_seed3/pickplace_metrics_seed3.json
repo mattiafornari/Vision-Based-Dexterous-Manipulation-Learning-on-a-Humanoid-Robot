@@ -1,0 +1,58 @@
+{
+  "provenance": {
+    "checkpoint": "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/checkpoints_teacher/teacher_v30/model_17400.pt",
+    "task": "Isaac-PickPlace-G1-InspireFTP-Teacher-Flat-v0",
+    "eval_config": "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/teacher_eval/pickplace_eval_coldstart.yaml",
+    "eval_seed": 3,
+    "num_envs": 16,
+    "timestamp": "2026-08-31T11:25:02"
+  },
+  "num_episodes": 304,
+  "phase_success_rate": {
+    "near": 1.0,
+    "touch": 1.0,
+    "thumb_grasp": 1.0,
+    "lift": 1.0,
+    "release": 1.0,
+    "success": 1.0
+  },
+  "lift_sustained_2s_rate": 0.0,
+  "dropped_after_lift_rate": 0.0,
+  "termination_breakdown": {
+    "time_out": 1.0
+  },
+  "cycle_time_s": {
+    "mean": 1.8095394736842105,
+    "std": 0.03903168105576268,
+    "n": 304
+  },
+  "grip_at_liftoff": {
+    "mean": 0.7730112184623354,
+    "std": 0.12176702858195962,
+    "n": 304
+  },
+  "grasp_slip_m": {
+    "mean": 0.1795066784773218,
+    "std": 0.006762704595173916,
+    "n": 304
+  },
+  "min_tip_sdf_m": {
+    "mean": -0.026628476285718773,
+    "std": 0.00041478473558843605,
+    "n": 304
+  },
+  "motion_quality": {
+    "arm": {
+      "joint_accel_rms": 13.076820537408322,
+      "joint_jerk_rms": 956.5317525844512,
+      "limit_violation_rate": 0.0
+    },
+    "hand": {
+      "joint_accel_rms": 14.362998575303306,
+      "joint_jerk_rms": 805.5397003373281,
+      "limit_violation_rate": 0.0024651518939867484
+    }
+  },
+  "action_rate_rms": 0.600782047042973,
+  "action_accel_rms": 0.7767124130239458
+}

@@ -1,0 +1,132 @@
+{
+  "aggregate": {
+    "black": {
+      "mean_sr_across_seeds": 0.6666666666666666,
+      "per_seed_sr": [
+        0.6666666666666666
+      ],
+      "pooled_real_minus_mode_gap": 0.2333333333333334,
+      "pooled_sr": 0.6666666666666666,
+      "pooled_successes": 20,
+      "pooled_trials": 30,
+      "pooled_wilson_95ci": [
+        0.4878005164454384,
+        0.8076950191632386
+      ],
+      "real_minus_mode_gap_mean": 0.2333333333333334,
+      "real_minus_mode_gap_per_seed": [
+        0.2333333333333334
+      ],
+      "real_minus_mode_gap_std": 0.0,
+      "std_sr_across_seeds": 0.0
+    },
+    "frozen": {
+      "mean_sr_across_seeds": 0.9333333333333333,
+      "per_seed_sr": [
+        0.9333333333333333
+      ],
+      "pooled_real_minus_mode_gap": -0.033333333333333326,
+      "pooled_sr": 0.9333333333333333,
+      "pooled_successes": 28,
+      "pooled_trials": 30,
+      "pooled_wilson_95ci": [
+        0.7867654163738308,
+        0.9815229762087295
+      ],
+      "real_minus_mode_gap_mean": -0.033333333333333326,
+      "real_minus_mode_gap_per_seed": [
+        -0.033333333333333326
+      ],
+      "real_minus_mode_gap_std": 0.0,
+      "std_sr_across_seeds": 0.0
+    },
+    "real": {
+      "mean_sr_across_seeds": 0.9,
+      "per_seed_sr": [
+        0.9
+      ],
+      "pooled_sr": 0.9,
+      "pooled_successes": 27,
+      "pooled_trials": 30,
+      "pooled_wilson_95ci": [
+        0.7437891742081593,
+        0.9654001112526658
+      ],
+      "std_sr_across_seeds": 0.0
+    }
+  },
+  "checkpoint": "/workspace/WBC-AGILE/logs/rsl_rl/g1_student_dagger_bc_v1/2026-09-11_12-20-01/model_3600.pt",
+  "checkpoint_has_vision_aug_keys": true,
+  "checkpoint_num_state_dict_keys": 21,
+  "evaluation_protocol": {
+    "design": "v3: un env per seed (riusato tra le modalita'), nessuno switch runtime di render_interval",
+    "env_constructions": 1,
+    "episodes_per_seed_per_mode": 30,
+    "modes": [
+      "real",
+      "black",
+      "frozen"
+    ],
+    "num_envs": 1,
+    "num_seeds": 1,
+    "seeds": [
+      1
+    ],
+    "total_episodes_all_modes": 90,
+    "total_episodes_per_mode": 30
+  },
+  "history_len": 2,
+  "num_actions": 9,
+  "policy_class": "VisionStudentTeacher",
+  "policy_eval_mode": true,
+  "results_by_seed": {
+    "1": {
+      "black": {
+        "sr/bottleneck_drop": 0.23333333333333328,
+        "sr/bottleneck_stage_idx": 2.0,
+        "sr/grasp": 1.0,
+        "sr/lift": 0.7666666666666667,
+        "sr/n_episodes": 30.0,
+        "sr/place": 0.6666666666666666,
+        "sr/reach": 1.0,
+        "sr/release": 0.7666666666666667,
+        "sr/success": 0.6666666666666666,
+        "sr/success_from_scratch": 0.6666666666666666,
+        "sr/touch": 1.0
+      },
+      "frozen": {
+        "sr/bottleneck_drop": 0.06666666666666665,
+        "sr/bottleneck_stage_idx": 2.0,
+        "sr/grasp": 1.0,
+        "sr/lift": 0.9333333333333333,
+        "sr/n_episodes": 30.0,
+        "sr/place": 0.9333333333333333,
+        "sr/reach": 1.0,
+        "sr/release": 0.9333333333333333,
+        "sr/success": 0.9333333333333333,
+        "sr/success_from_scratch": 0.9333333333333333,
+        "sr/touch": 1.0
+      },
+      "real": {
+        "sr/bottleneck_drop": 0.06666666666666665,
+        "sr/bottleneck_stage_idx": 2.0,
+        "sr/grasp": 1.0,
+        "sr/lift": 0.9333333333333333,
+        "sr/n_episodes": 30.0,
+        "sr/place": 0.9,
+        "sr/reach": 1.0,
+        "sr/release": 0.9333333333333333,
+        "sr/success": 0.9,
+        "sr/success_from_scratch": 0.9,
+        "sr/touch": 1.0
+      }
+    }
+  },
+  "status": {
+    "complete": true,
+    "error": null,
+    "last_completed_mode": "frozen",
+    "last_completed_seed": 1
+  },
+  "vision_augmentation_registered": true
+}

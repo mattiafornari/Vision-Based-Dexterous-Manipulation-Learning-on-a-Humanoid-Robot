@@ -1,0 +1,58 @@
+{
+  "provenance": {
+    "checkpoint": "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/checkpoints_teacher/teacher_v30/model_17400.pt",
+    "task": "Isaac-PickPlace-G1-InspireFTP-Teacher-Flat-v0",
+    "eval_config": "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/teacher_eval/pickplace_eval_jitter.yaml",
+    "eval_seed": 2,
+    "num_envs": 16,
+    "timestamp": "2026-09-01T14:17:21"
+  },
+  "num_episodes": 320,
+  "phase_success_rate": {
+    "near": 1.0,
+    "touch": 1.0,
+    "thumb_grasp": 1.0,
+    "lift": 1.0,
+    "release": 1.0,
+    "success": 0.99375
+  },
+  "lift_sustained_2s_rate": 0.0,
+  "dropped_after_lift_rate": 0.00625,
+  "termination_breakdown": {
+    "time_out": 1.0
+  },
+  "cycle_time_s": {
+    "mean": 1.8215094339622642,
+    "std": 0.0645466890570931,
+    "n": 318
+  },
+  "grip_at_liftoff": {
+    "mean": 0.8004418455064297,
+    "std": 0.1438864915704305,
+    "n": 320
+  },
+  "grasp_slip_m": {
+    "mean": 0.17760713174939155,
+    "std": 0.010916921042786232,
+    "n": 320
+  },
+  "min_tip_sdf_m": {
+    "mean": -0.025133930193260313,
+    "std": 0.002588575237308702,
+    "n": 320
+  },
+  "motion_quality": {
+    "arm": {
+      "joint_accel_rms": 12.683391905044076,
+      "joint_jerk_rms": 911.1306531931039,
+      "limit_violation_rate": 4.6875e-05
+    },
+    "hand": {
+      "joint_accel_rms": 15.015629626257143,
+      "joint_jerk_rms": 896.0019957903485,
+      "limit_violation_rate": 0.00270703125
+    }
+  },
+  "action_rate_rms": 0.6047114241508612,
+  "action_accel_rms": 0.7825918408664817
+}

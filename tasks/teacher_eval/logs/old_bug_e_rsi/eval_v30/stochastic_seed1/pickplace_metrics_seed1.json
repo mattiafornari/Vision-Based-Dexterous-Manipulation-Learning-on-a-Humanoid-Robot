@@ -1,0 +1,58 @@
+{
+  "provenance": {
+    "checkpoint": "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/checkpoints_teacher/teacher_v30/model_17400.pt",
+    "task": "Isaac-PickPlace-G1-InspireFTP-Teacher-Flat-v0",
+    "eval_config": "/home/alberto/Isaac-PickPlace-G1-InspireFTP-FixedBaseUpperBodyIK-Abs-v0-demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/source/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo/tasks/pickplace/teacher_eval/pickplace_eval_stochastic.yaml",
+    "eval_seed": 1,
+    "num_envs": 16,
+    "timestamp": "2026-08-31T12:11:04"
+  },
+  "num_episodes": 304,
+  "phase_success_rate": {
+    "near": 0.9967105263157895,
+    "touch": 0.9868421052631579,
+    "thumb_grasp": 0.9473684210526315,
+    "lift": 0.9638157894736842,
+    "release": 0.8848684210526315,
+    "success": 0.8651315789473685
+  },
+  "lift_sustained_2s_rate": 0.07236842105263158,
+  "dropped_after_lift_rate": 0.09868421052631579,
+  "termination_breakdown": {
+    "time_out": 1.0
+  },
+  "cycle_time_s": {
+    "mean": 1.8697338403041825,
+    "std": 0.2655583211550369,
+    "n": 263
+  },
+  "grip_at_liftoff": {
+    "mean": 0.783686632818126,
+    "std": 0.20245334456034425,
+    "n": 293
+  },
+  "grasp_slip_m": {
+    "mean": 0.17693047706075904,
+    "std": 0.025490296393640338,
+    "n": 293
+  },
+  "min_tip_sdf_m": {
+    "mean": -0.02520290733388576,
+    "std": 0.004548541659824301,
+    "n": 304
+  },
+  "motion_quality": {
+    "arm": {
+      "joint_accel_rms": 16.66429142285079,
+      "joint_jerk_rms": 1309.8105390917465,
+      "limit_violation_rate": 0.013537406461521975
+    },
+    "hand": {
+      "joint_accel_rms": 16.489757657651126,
+      "joint_jerk_rms": 1013.1033213707927,
+      "limit_violation_rate": 0.004301318914864358
+    }
+  },
+  "action_rate_rms": 0.5831761444511511,
+  "action_accel_rms": 0.758102105084185
+}

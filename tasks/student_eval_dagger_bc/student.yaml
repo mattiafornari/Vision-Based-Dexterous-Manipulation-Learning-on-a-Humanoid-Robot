@@ -1,0 +1,30 @@
+evaluation:
+  task_name: "Isaac-PickPlace-G1-InspireFTP-Student-v0"
+  num_envs: 16
+  episode_length_s: 8.0
+  num_episodes: 20
+
+  env_overrides:
+    num_envs: 16
+    episode_length_s: 8.0
+    events:
+      disable_all: false
+      disable_interval_events: false
+      disable_specific: ["rsi_seed", "reset_object", "randomize_object_mass", "randomize_object_friction", "randomize_actuator_gains"]
+
+  joint_groups:
+    arm:
+      - left_shoulder_pitch_joint
+      - left_shoulder_roll_joint
+      - left_shoulder_yaw_joint
+      - left_elbow_joint
+      - left_wrist_yaw_joint
+      - left_wrist_roll_joint
+      - left_wrist_pitch_joint
+    hand:
+      - L_index_proximal_joint
+      - L_middle_proximal_joint
+      - L_pinky_proximal_joint
+      - L_ring_proximal_joint
+      - L_thumb_proximal_yaw_joint
+      - L_thumb_proximal_pitch_joint
