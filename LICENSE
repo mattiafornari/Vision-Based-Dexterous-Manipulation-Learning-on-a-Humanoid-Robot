@@ -1,0 +1,94 @@
+Evaluation-Only Proprietary License
+Version 1.0
+
+Copyright (c) 2026 Mattia Fornari. All rights reserved.
+
+This license applies to the original source code, documentation, evaluation
+artifacts, configuration files, data files and model files authored by the
+copyright holder in this repository (the "Materials"). It does not apply to
+third-party components (see Section 7).
+
+1. PERMITTED USE (VIEW ONLY)
+
+   Subject to the terms of this license, the copyright holder grants you a
+   limited, non-exclusive, non-transferable, non-sublicensable, revocable
+   permission to VIEW and READ the Materials, solely and exclusively for the
+   purpose of evaluating the copyright holder's skills and work (for example,
+   in a recruitment, hiring, academic assessment or peer-review process).
+
+2. PROHIBITED USE
+
+   Except as expressly permitted in Section 1, or with the prior written
+   permission of the copyright holder, you may NOT:
+
+   a) copy, reproduce, download, mirror, fork or archive the Materials, in whole
+      or in part, other than the transient copies strictly necessary to view
+      them;
+   b) modify, adapt, translate or create derivative works of the Materials;
+   c) distribute, publish, sell, lease, lend, sublicense, host or otherwise make
+      the Materials available to any third party;
+   d) use the Materials, or any part or idea expressed in them, for any
+      commercial purpose, including in products, services, consulting work or
+      the internal projects of any organization;
+   e) compile, run, execute, deploy or integrate the Materials, including on
+      robots, simulators, servers or production systems;
+   f) use the Materials, including source code, comments, documentation, model
+      weights, exported models and datasets, to train, fine-tune, evaluate,
+      distill or otherwise improve any machine learning or artificial
+      intelligence model or system, or include them in any dataset or code
+      corpus used for such purposes;
+   g) reverse engineer, decompile or extract the contents of model files or
+      other binary files included in the Materials;
+   h) remove, alter or obscure any copyright, license or attribution notice;
+   i) claim authorship of the Materials or present them as your own work.
+
+3. OWNERSHIP
+
+   The Materials are licensed, not sold. The copyright holder retains all
+   right, title and interest in the Materials. No rights are granted by
+   implication, estoppel or otherwise, other than those expressly stated in
+   Section 1.
+
+4. AI-ASSISTED CONTENT
+
+   The Materials were produced with the assistance of an AI code-generation
+   tool and were subsequently reviewed and supervised by the copyright holder.
+   Comments and documentation in the Materials may be outdated or inaccurate.
+
+5. NO WARRANTY
+
+   THE MATERIALS ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS
+   FOR A PARTICULAR PURPOSE, NON-INFRINGEMENT, SAFETY OR CORRECTNESS. THE
+   MATERIALS INCLUDE CODE THAT CONTROLS ROBOTIC HARDWARE AND ARE NOT SAFE FOR
+   USE ON PHYSICAL ROBOTS OR IN ANY SAFETY-RELEVANT SETTING.
+
+6. LIMITATION OF LIABILITY
+
+   TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE COPYRIGHT HOLDER
+   SHALL NOT BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE MATERIALS OR THEIR USE.
+
+7. THIRD-PARTY COMPONENTS
+
+   Third-party software, models and data referenced by, adapted in, or
+   embedded in the Materials (including, without limitation, NVIDIA Isaac Lab,
+   NVIDIA WBC-AGILE, RSL-RL, Hugging Face LeRobot and Meta DINOv3) remain
+   subject to their own licenses, which are not modified by this license. Files
+   or portions of files derived from third-party software remain subject to the
+   license of that software. Model files that embed DINOv3 weights are
+   additionally subject to the DINOv3 License.
+
+8. TERMINATION
+
+   This license terminates automatically and without notice if you breach any
+   of its terms, and may be revoked by the copyright holder at any time. Upon
+   termination or revocation you must cease all use and delete all copies of
+   the Materials in your possession.
+
+9. PERMISSIONS AND GOVERNING LAW
+
+   Requests for any use beyond Section 1 must be addressed to the copyright
+   holder, and no such use is permitted without a written agreement. This
+   license is governed by the laws of Italy, without regard to its conflict of
+   laws rules.
