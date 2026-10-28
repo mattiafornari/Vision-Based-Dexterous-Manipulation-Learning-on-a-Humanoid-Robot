@@ -1,0 +1,74 @@
+{
+  "0": {
+    "dof_name": "little_finger",
+    "stiffness": 0.669774055810529,
+    "damping": 0.0946045606371298,
+    "armature": 0.01,
+    "j_link": 3.423361e-05,
+    "j_total": 0.01003423361,
+    "omega_n": 8.17,
+    "zeta": 0.577,
+    "delay_s": 0.0177,
+    "bandwidth_hz": 1.3002958850607849
+  },
+  "1": {
+    "dof_name": "ring_finger",
+    "stiffness": 0.680794987996389,
+    "damping": 0.0977763883124826,
+    "armature": 0.01,
+    "j_link": 5.117141e-05,
+    "j_total": 0.01005117141,
+    "omega_n": 8.23,
+    "zeta": 0.591,
+    "delay_s": 0.0191,
+    "bandwidth_hz": 1.3098451816462988
+  },
+  "2": {
+    "dof_name": "middle_finger",
+    "stiffness": 0.6949973882963252,
+    "damping": 0.100193365966185,
+    "armature": 0.01,
+    "j_link": 6.424325e-05,
+    "j_total": 0.01006424325,
+    "omega_n": 8.31,
+    "zeta": 0.599,
+    "delay_s": 0.0185,
+    "bandwidth_hz": 1.3225775770936503
+  },
+  "3": {
+    "dof_name": "index_finger",
+    "stiffness": 0.6724061529194759,
+    "damping": 0.0992990993553456,
+    "armature": 0.01,
+    "j_link": 4.905149e-05,
+    "j_total": 0.01004905149,
+    "omega_n": 8.18,
+    "zeta": 0.604,
+    "delay_s": 0.0178,
+    "bandwidth_hz": 1.3018874344917037
+  },
+  "4": {
+    "dof_name": "thumb_bend",
+    "stiffness": 2.6481448434296797,
+    "damping": 0.15712107847296,
+    "armature": 0.01,
+    "j_link": 0.0001154382,
+    "j_total": 0.0101154382,
+    "omega_n": 16.18,
+    "zeta": 0.48,
+    "delay_s": 0.0454,
+    "bandwidth_hz": 2.5751269792268667
+  },
+  "5": {
+    "dof_name": "thumb_rotation",
+    "stiffness": 0.7826254919545499,
+    "damping": 0.10043248633955998,
+    "armature": 0.01,
+    "j_link": 0.0001292255,
+    "j_total": 0.0101292255,
+    "omega_n": 8.79,
+    "zeta": 0.564,
+    "delay_s": 0.0151,
+    "bandwidth_hz": 1.39897194977776
+  }
+}

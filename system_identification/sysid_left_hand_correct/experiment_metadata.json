@@ -1,0 +1,294 @@
+{
+  "hand_model": "Inspire Robots RH56DFTP",
+  "transport": "tcp",
+  "timestamp": "2026-07-02T15:43:16",
+  "frequencies_hz": [
+    0.25,
+    0.5,
+    1.0,
+    2.0,
+    3.0
+  ],
+  "duration_per_sweep_s": 10.0,
+  "sample_rate_target_hz": 100.0,
+  "dofs_tested": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "sweeps": [
+    {
+      "dof": 0,
+      "dof_name": "little_finger",
+      "frequency_hz": 0.25,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 0,
+      "dof_name": "little_finger",
+      "frequency_hz": 0.5,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 0,
+      "dof_name": "little_finger",
+      "frequency_hz": 1.0,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 0,
+      "dof_name": "little_finger",
+      "frequency_hz": 2.0,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 0,
+      "dof_name": "little_finger",
+      "frequency_hz": 3.0,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 1,
+      "dof_name": "ring_finger",
+      "frequency_hz": 0.25,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 1,
+      "dof_name": "ring_finger",
+      "frequency_hz": 0.5,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 1,
+      "dof_name": "ring_finger",
+      "frequency_hz": 1.0,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 1,
+      "dof_name": "ring_finger",
+      "frequency_hz": 2.0,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 1,
+      "dof_name": "ring_finger",
+      "frequency_hz": 3.0,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 2,
+      "dof_name": "middle_finger",
+      "frequency_hz": 0.25,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 2,
+      "dof_name": "middle_finger",
+      "frequency_hz": 0.5,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 2,
+      "dof_name": "middle_finger",
+      "frequency_hz": 1.0,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 2,
+      "dof_name": "middle_finger",
+      "frequency_hz": 2.0,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 2,
+      "dof_name": "middle_finger",
+      "frequency_hz": 3.0,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 3,
+      "dof_name": "index_finger",
+      "frequency_hz": 0.25,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 3,
+      "dof_name": "index_finger",
+      "frequency_hz": 0.5,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 3,
+      "dof_name": "index_finger",
+      "frequency_hz": 1.0,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 3,
+      "dof_name": "index_finger",
+      "frequency_hz": 2.0,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 3,
+      "dof_name": "index_finger",
+      "frequency_hz": 3.0,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 4,
+      "dof_name": "thumb_bend",
+      "frequency_hz": 0.25,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 4,
+      "dof_name": "thumb_bend",
+      "frequency_hz": 0.5,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 4,
+      "dof_name": "thumb_bend",
+      "frequency_hz": 1.0,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 4,
+      "dof_name": "thumb_bend",
+      "frequency_hz": 2.0,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 4,
+      "dof_name": "thumb_bend",
+      "frequency_hz": 3.0,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 5,
+      "dof_name": "thumb_rotation",
+      "frequency_hz": 0.25,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 5,
+      "dof_name": "thumb_rotation",
+      "frequency_hz": 0.5,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 5,
+      "dof_name": "thumb_rotation",
+      "frequency_hz": 1.0,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 5,
+      "dof_name": "thumb_rotation",
+      "frequency_hz": 2.0,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    },
+    {
+      "dof": 5,
+      "dof_name": "thumb_rotation",
+      "frequency_hz": 3.0,
+      "center": 500,
+      "amplitude": 300,
+      "speed": 1000,
+      "force_limit": 1500
+    }
+  ]
+}
