@@ -251,4 +251,4 @@ The original source code, documentation, evaluation artifacts and model files in
 
 This repository is **private by design**. It is shared on request with recruiters, hiring teams and academic reviewers for evaluation purposes. A guided walkthrough (architecture, results, trade-offs) can be provided as an alternative to repository access.
 
-**Contact:** *[add e-mail / LinkedIn]*
+<!--**Contact:** *[mail@gmail.com/ LinkedIn]*-->
