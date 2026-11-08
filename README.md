@@ -186,7 +186,7 @@ This repository is a **snapshot of the project's source and evaluation artifacts
 - Pinned stack used by the author: `torch==2.7.0+cu128`, `numpy==1.26.4`, Isaac Lab 2.3.2, Isaac Sim 5.1.0.
 - The `.zip` files under `tasks/` are archive copies of the neighboring folders.
 
-## Limitations and honest caveats
+## Limitations and caveats
 
 - **Simulation only.** No real-robot success rate is reported. Real-world deployment was limited by hardware faults on the Inspire hands (a defective control board on the right hand and a connectivity failure on the left one), so the real-robot pipeline (`deploy.py`, safety filter, ONNX/TensorRT export) is a **sketch and groundwork**, not a validated deployment.
 - **Camera not calibrated on hardware.** Camera intrinsics follow the D435i datasheet and the extrinsic ranges are taken from VIRAL; no rendered-vs-real image matching was performed. By contrast, the actuator gains of the hand were identified on real recorded sweeps.
