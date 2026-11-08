@@ -5,38 +5,38 @@
 # eval_student.py — eval AGILE-style (metrics + HTML report) per lo student
 # DAgger/BC (VisionStudentTeacher, checkpoint nativo RSL-RL: model_XXXX.pt).
 #
-# DIFF rispetto a eval.py teacher (tutte marchiate >>> STUDENT EVAL):
+# DIFF rispetto a eval.py teacher (all marchiate >>> STUDENT EVAL):
 #
 #   [A] TASK/ENV
-#       --task è sempre "Isaac-PickPlace-G1-InspireFTP-Student-v0" (unico
+#       --task is sempre "Isaac-PickPlace-G1-InspireFTP-Student-v0" (unico
 #       gym.register esistente). L'env cfg viene sostituita con
-#       PickPlaceG1InspireStudentEnvCfg_EVAL subito dopo parse_env_cfg(), esatta-
+#       PickPlaceG1InspireStudentEnvCfg_EVAL subito after parse_env_cfg(), esatta-
 #       mente come fa eval_vision_counterfactual.py. PickPlaceG1InspireStudentEnvCfg_EVAL
-#       ha già RSI controllata (P_SCRATCH_STUDENT = P_SCRATCH_1 = 0.85 cold-start),
+#       ha already RSI controllata (P_SCRATCH_STUDENT = P_SCRATCH_1 = 0.85 cold-start),
 #       camera nominale (no randomize), no DR massa/attrito/gain — uguale al
-#       cold-start usato per il teacher.
+#       cold-start used for the teacher.
 #
 #   [B] LOAD POLICY
-#       Nessun OnPolicyRunner. Il checkpoint è un dict nativo RSL-RL con chiave
-#       "model_state_dict", caricato via VisionStudentTeacher.load_state_dict().
+#       no OnPolicyRunner. Il checkpoint is un dict nativo RSL-RL con chiave
+#       "model_state_dict", loaded via VisionStudentTeacher.load_state_dict().
 #
 #   [C] OBS ROUTING — BUG CORRETTO
 #       RslRlVecEnvWrapper.get_observations() e .step() restituiscono
 #       obs_dict["policy"] come tensore flat (36-dim), NON il dict completo con
-#       vision/rgb. Per lo student, l'obs completo (student+vision) è disponibile
-#       SOLO in extras["observations"], che step() popola ad ogni call. Quindi:
-#         - init: dopo env.reset(), ottengo il dict da obs_manager.compute()
-#         - loop: uso extras["observations"] dopo ogni env.step(), NON il tensore
+#       vision/rgb. Per lo student, l'obs completo (student+vision) is available
+#       only in extras["observations"], che step() popola ad ogni call. therefore:
+#         - init: after env.reset(), ottengo il dict da obs_manager.compute()
+#         - loop: uso extras["observations"] after ogni env.step(), NON il tensore
 #           flat restituito come primo elemento
-#       Questo è lo stesso pattern di eval_vision_counterfactual.py (verificato).
+#       this is lo stesso pattern di eval_vision_counterfactual.py (verified).
 #
 #   [D] RESET HISTORY
-#       policy.reset(dones=dones) chiamato dopo ogni step per azzerare la
+#       policy.reset(dones=dones) chiamato after ogni step per azzerare la
 #       history dell'history-buffer VisionStudentTeacher per gli env terminati.
 #
 #   [E] NO JIT/ONNX EXPORT — non applicabile allo student.
 #
-# Task da usare: "Isaac-PickPlace-G1-InspireFTP-Student-v0"
+# Task da use: "Isaac-PickPlace-G1-InspireFTP-Student-v0"
 # Env var richiesta:
 #   G1_BASE_ENV_MODULE=Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo\
 #     .tasks.pickplace.pickplace_g1_inspireftp_flat_env_cfg_new
@@ -62,7 +62,7 @@ import sys
 
 sys.path.insert(0, "/home/alberto/WBC-AGILE/agile/algorithms/rsl_rl")
 
-# >>> PICKPLACE (invariato dal teacher)
+# >>> PICKPLACE (unchanged dal teacher)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo.tasks.pickplace.teacher_eval.pickplace_eval_metrics import (
     PickPlaceMetricsCollector, PickPlaceEvalGeometry, JointGroup
@@ -94,7 +94,7 @@ parser.add_argument("--generate_report", action="store_true", default=False)
 parser.add_argument("--noise_scale", type=float, default=None)
 parser.add_argument("--noise_seed", type=int, default=None)
 
-# >>> PICKPLACE (invariato dal teacher)
+# >>> PICKPLACE (unchanged dal teacher)
 parser.add_argument("--eval_seed", type=int, default=None)
 parser.add_argument("--pickplace_metrics_out", type=str, default=None)
 parser.add_argument("--target_episodes", type=int, default=None)
@@ -143,7 +143,7 @@ import isaaclab_tasks  # noqa: F401
 
 import Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo.tasks  # noqa
 
-# >>> PICKPLACE (invariato dal teacher)
+# >>> PICKPLACE (unchanged dal teacher)
 from source.Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo.Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo.tasks.pickplace.pickplace_g1_inspireftp_flat_env_cfg_new_v31 import (
     TABLE_REF_Z, CONTAINER_POS, Z_IN, INNER_R,
     LEFT_ARM_JOINTS, FINGER_JOINTS, THUMB_JOINTS,
@@ -164,14 +164,14 @@ import agile.isaaclab_extras.monkey_patches
 from agile.algorithms.evaluation.evaluator import PolicyEvaluator
 from agile.rl_env.rsl_rl import RslRlOnPolicyRunnerCfg, RslRlVecEnvWrapper
 
-# >>> STUDENT EVAL: import della classe reale e STUDENT_OBS_DIM
+# >>> STUDENT EVAL: import of the classe real e STUDENT_OBS_DIM
 from Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo.tasks.pickplace.distill.vision_student_teacher import (
     VisionStudentTeacher,
 )
 from Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo.tasks.pickplace.envs.student_obs_cfg import (
     STUDENT_OBS_DIM,
 )
-# >>> STUDENT EVAL: env cfg EVAL (usata per override sotto)
+# >>> STUDENT EVAL: env cfg EVAL (used per override below)
 from Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo.tasks.pickplace.pickplace_student_env_cfg import (
     PickPlaceG1InspireStudentEnvCfg_EVAL,
 )
@@ -186,15 +186,15 @@ def load_student_policy(
     history_len: int,
     num_actions: int,
 ) -> VisionStudentTeacher:
-    """Carica VisionStudentTeacher da checkpoint nativo RSL-RL (model_state_dict).
+    """load VisionStudentTeacher da checkpoint nativo RSL-RL (model_state_dict).
 
-    Perché NON torch.jit.load: model_3600.pt è salvato da runner.save() come
+    because NON torch.jit.load: model_3600.pt is saved by runner.save() come
     dict Python, non come TorchScript. (Confermato: chat 'Valutazione progresso
     training studente' 2026-09, chiavi effettive: model_state_dict /
     optimizer_state_dict / iter / infos.)
 
-    Perché NON StudentPolicy.load_trainable_state_dict: StudentPolicy è codice
-    morto — il path di training reale usa VisionStudentTeacher via Distillation.
+    because NON StudentPolicy.load_trainable_state_dict: StudentPolicy is codice
+    morto — il path di training real usa VisionStudentTeacher via Distillation.
     """
     ckpt_path = os.path.abspath(checkpoint_path)
     if not os.path.isfile(ckpt_path):
@@ -213,10 +213,10 @@ def load_student_policy(
     has_aug = any(k.startswith("vision.aug.") for k in state)
 
     policy = VisionStudentTeacher(
-        num_actor_obs=1,    # ignorato dalla classe (usa STUDENT_OBS_DIM interno)
+        num_actor_obs=1,    # ignorato from the classe (usa STUDENT_OBS_DIM interno)
         num_critic_obs=1,   # idem
         num_actions=num_actions,
-        teacher_path="",    # eval student-only: nessun teacher JIT
+        teacher_path="",    # eval student-only: no teacher JIT
         proprio_dim=STUDENT_OBS_DIM,
         enable_augment=has_aug,
         device=device,
@@ -264,11 +264,11 @@ def _extract_student_obs_from_dict(obs_dict: dict, env) -> tuple[torch.Tensor, t
 
 
 def _get_initial_obs_dict(env: RslRlVecEnvWrapper) -> dict:
-    """Ottiene il dict completo dopo reset().
+    """Ottiene il dict completo after reset().
 
     RslRlVecEnvWrapper.reset() restituisce obs_dict["policy"] (flat) come primo
     elemento, non il dict completo. Usiamo direttamente observation_manager.compute()
-    per il dict con vision/rgb — stesso pattern di eval_vision_counterfactual.py.
+    for the dict con vision/rgb — stesso pattern di eval_vision_counterfactual.py.
     """
     env.env.reset()
     env.unwrapped.sim.render()
@@ -279,7 +279,7 @@ def _get_initial_obs_dict(env: RslRlVecEnvWrapper) -> dict:
 
 
 def _apply_env_overrides(env_cfg, eval_config):
-    """Invariato dal teacher eval.py."""
+    """unchanged dal teacher eval.py."""
     if eval_config is None:
         return
     overrides = eval_config.env_overrides
@@ -317,10 +317,10 @@ def _apply_env_overrides(env_cfg, eval_config):
 # MAIN
 # =============================================================================
 def main():
-    # >>> STUDENT EVAL [A]: parse_env_cfg sul task registrato, poi sostituisci
+    # >>> STUDENT EVAL [A]: parse_env_cfg on the task registrato, poi sostituisci
     # la cfg con PickPlaceG1InspireStudentEnvCfg_EVAL (non ha gym.register
     # proprio). parse_env_cfg restituisce PickPlaceG1InspireStudentEnvCfg; la
-    # sostituiamo direttamente con l'istanza EVAL prima di gym.make().
+    # sostituiamo direttamente con l'istanza EVAL previously di gym.make().
     _ = parse_env_cfg(
         args_cli.task,
         device=args_cli.device,
@@ -415,7 +415,7 @@ def main():
             },
         )
 
-    # >>> PICKPLACE collector (invariato dal teacher)
+    # >>> PICKPLACE collector (unchanged dal teacher)
     joint_groups = [
         JointGroup(name="arm", joint_names=LEFT_ARM_JOINTS),
         JointGroup(name="hand", joint_names=FINGER_JOINTS + THUMB_JOINTS),
@@ -444,7 +444,7 @@ def main():
     )
 
     # >>> STUDENT EVAL [C]: primo obs_dict con rgb — via observation_manager,
-    # non da env.reset() (che restituisce solo il tensore "policy" flat)
+    # non da env.reset() (che restituisce only il tensore "policy" flat)
     obs_dict = _get_initial_obs_dict(env)
 
     print("[INFO] Running evaluation...")
@@ -477,10 +477,10 @@ def main():
             pickplace_collector.observe_action(actions)
 
             # env step: il tensore flat (obs["policy"]) viene ignorato;
-            # obs_dict completo (con vision/rgb) è in extras["observations"]
+            # obs_dict completo (con vision/rgb) is in extras["observations"]
             _, _, dones, extras = env.step(actions)
 
-            # >>> STUDENT EVAL [C]: aggiorna obs_dict per il prossimo step
+            # >>> STUDENT EVAL [C]: Update obs_dict for the prossimo step
             obs_dict = extras["observations"]
 
             pickplace_collector.step(dones, extras)

@@ -1,72 +1,8 @@
-"""
-train_act_dinov3_lora_pipeline.py — ACT + DINOv3 ConvNeXt-Tiny con LoRA
-fine-tuning LEGGERO del backbone, su dataset G1 pick&place.
+"""Train ACT with a lightly fine-tuned DINOv3 ConvNeXt-Tiny backbone.
 
-Derivato da train_act_dinov3_pipeline.py (frozen) — STESSA pipeline (dataset
-split, Optuna, training loop, checkpoint, eval, scheduler), UNICA differenza
-strutturale: il backbone DINOv3 non e' piu' completamente frozen, porta
-adapter LoRA allenabili su pointwise_conv1/pointwise_conv2 (i moduli
-1x1-conv-come-Linear di ogni blocco DINOv3ConvNext — confermato sul
-sorgente HF transformers reale, non un nome indovinato per analogia).
-
-============================================================================
-PERCHE' LoRA E NON FULL FINE-TUNE
-============================================================================
-500 episodi sintetici sono pochi per fare full fine-tune di un backbone
-self-supervised enorme (rischio concreto di overfitting su artefatti di
-rendering — stessa motivazione gia' scritta nel file frozen). LoRA e' il
-compromesso: il backbone resta quasi interamente frozen (i pesi base non si
-muovono), solo poche migliaia di parametri (le matrici A/B a basso rango)
-vengono allenati — un adattamento "leggero", coerente con "non e' un
-training per strafare".
-
-============================================================================
-COSA CAMBIA RISPETTO AL FILE FROZEN (train_act_dinov3_pipeline.py)
-============================================================================
-1. OUTPUT_DIR / WANDB_PROJECT / study_name / run_name — dedicati, run
-   distinto e non sovrascrive nulla dei 3 run precedenti.
-2. Backbone caricato in fp32 (non fp16 come nella variante frozen): con
-   gradiente attivo, tenere pesi base fp16 + delta LoRA fp32 aggiunge
-   complessita' senza benefico reale qui — l'AMP bf16 esterno (USE_AMP,
-   invariato) copre gia' la mixed precision a runtime.
-3. DinoV3ConvNextBackbone.forward() e' decorato @torch.no_grad() (frozen by
-   design nel file backbone.py, invariato — NON lo tocchiamo): per LoRA
-   serve gradiente, quindi qui si chiama DIRETTAMENTE self.dino.model(...)
-   bypassando quel forward, non self.dino.forward(...). Stessa logica di
-   pooling replicata 1:1 (vedi _dino_forward_with_grad sotto).
-4. peft.LoraConfig su self.dino.model (l'AutoModel HF sottostante),
-   target_modules=["pointwise_conv1","pointwise_conv2"] — i pointwise-conv
-   del blocco DINOv3ConvNext, implementati come nn.Linear. ATTENZIONE: NON
-   sono "pwconv1"/"pwconv2" (nomenclatura ConvNeXt/ConvNeXtV2 standard) — il
-   DINOv3ConvNext e' un'architettura HF DEDICATA (modeling_dinov3_convnext.py,
-   aggiunta a transformers ad agosto 2025), coi moduli rinominati
-   `self.pointwise_conv1`/`self.pointwise_conv2`. Verificato sul sorgente
-   reale (github.com/huggingface/transformers, v5.10.2,
-   src/transformers/models/dinov3_convnext/modeling_dinov3_convnext.py),
-   non assunto per analogia con ConvNeXt generico — un primo tentativo con
-   "pwconv1"/"pwconv2" sarebbe fallito silenziosamente su 0 match (da qui
-   il controllo n_trainable==0 sotto, comunque tenuto come rete di sicurezza
-   per build/versioni future). depthwise_conv resta frozen.
-5. LORA_DROPOUT = 0.0, non un valore tipico (es. 0.05): DinoV3ConvNextBackbone
-   .train() forza SEMPRE self.model.eval() (anche sui moduli LoRA iniettati
-   dentro, essendo sotto-moduli dello stesso .model) per proteggere il
-   backbone frozen da drift di norm/dropout — con dropout>0 questo
-   spegnerebbe silenziosamente il dropout LoRA durante il training (mai
-   attivo). A 0.0 il problema non si pone, nessuna modifica a backbone.py.
-6. Secondo gruppo optimizer dedicato ai soli parametri LoRA
-   (optimizer_lr_backbone), stesso pattern gia' usato per ResNet18
-   fine-tuned — comparabilita' per costruzione, non per coincidenza.
-7. Rank/alpha LoRA fissi (r=8, alpha=16), NON nello sweep Optuna: sweepare
-   anche la capacita' dell'adapter e' complessita' sproporzionata per un
-   adattamento dichiaratamente leggero — valori standard di letteratura.
-8. Data augmentation (USE_AUGMENTATION) INVARIATA, stessa di tutti gli altri
-   3 run — non e' una variabile di questo confronto, resta fissa apposta.
-
-Tutto il resto (split dataset seed=42, scheduler cosine+warmup, kill
-criteria, FINAL_STEPS=15000, EARLY_STOP_PATIENCE_EVALS=5, search space head
-dropout/kl_weight/optimizer_lr) e' IDENTICO ai run precedenti — confronto
-valido "per costruzione".
-============================================================================
+This is the LoRA variant of the frozen DINOv3 pipeline.  The base backbone
+weights remain fixed while low-rank adapters on the pointwise convolutions are
+trained on the G1 pick-and-place dataset.
 """
 
 from __future__ import annotations

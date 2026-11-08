@@ -1,6 +1,6 @@
-# a100_xai_adapter.py — per xai_robot_manipulation_v4.py --act-module,
-# checkpoint .pt raw (non directory HF). Stessa costruzione di
-# error_analysis_act_dinov3.py, nessuna reimplementazione.
+# a100_xai_adapter.py — adapter for xai_robot_manipulation_v4.py --act-module.
+# Loads a raw .pt checkpoint rather than a Hugging Face directory and reuses
+# the construction path from error_analysis_act_dinov3.py.
 import torch
 from lerobot.configs.types import FeatureType
 from lerobot.datasets.dataset_metadata import LeRobotDatasetMetadata
@@ -14,7 +14,7 @@ from train_act_dinov3_frozen_bs128_chunk10_refine import (
     build_policy, swap_in_dinov3_backbone, DATASET_ROOT, DATASET_REPO_ID,
 )
 
-_FIXED_HPARAMS = {  # solo per costruire ACTConfig — non influenzano l'inferenza
+_FIXED_HPARAMS = {  # used only to construct ACTConfig; not used at inference
     "dropout": 0.02930163420191516,
     "optimizer_lr": 0.0002738121752025257,
     "optimizer_weight_decay": 0.00001653693718282442,
@@ -22,8 +22,7 @@ _FIXED_HPARAMS = {  # solo per costruire ACTConfig — non influenzano l'inferen
 }
 
 class _UnwrapDict(torch.nn.Module):
-    """DinoV3BackboneAdapter.forward() ritorna {"feature_map": tensor}, ma
-    ACTAdapterBackbone/feature_saliency/CKA si aspettano il tensore diretto."""
+    """Unwrap ``feature_map`` dictionaries for consumers expecting a tensor."""
     def __init__(self, inner):
         super().__init__()
         self.inner = inner
@@ -36,7 +35,7 @@ import types
 def _dino_forward_with_grad(self, x: torch.Tensor) -> torch.Tensor:
     if self.dino.channels_last:
         x = x.contiguous(memory_format=torch.channels_last)
-    out = self.dino.model(pixel_values=x)   # NIENTE torch.no_grad() — serve il grafo fino ai pixel
+    out = self.dino.model(pixel_values=x)   # Keep gradients connected to pixels.
     return out.last_hidden_state.float()
 
 def build_backbone_with_adapter(checkpoint_path: str):
@@ -56,9 +55,8 @@ def build_backbone_with_adapter(checkpoint_path: str):
         p.requires_grad_(False)
 
     backbone = policy.model.backbone
-    # [FIX] rimuove il no_grad() interno sul forward DINOv3 — necessario
-    # per la saliency pixel-level (Captum), altrimenti il gradiente non
-    # raggiunge mai l'immagine di input.
+    # [FIX] Remove the internal no_grad() wrapper so Captum pixel saliency can
+    # propagate gradients back to the input image.
     backbone._dino_forward_no_grad = types.MethodType(_dino_forward_with_grad, backbone)
 
     return _UnwrapDict(backbone)

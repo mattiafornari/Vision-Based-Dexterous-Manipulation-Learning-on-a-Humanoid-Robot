@@ -1,13 +1,10 @@
-"""
-export_dagger_bc_onnx.py — A100 Portainer, autonomo (no student_policy.py).
+"""Export a native RSL-RL DAgger/BC checkpoint to ONNX.
 
-Checkpoint: salvataggio nativo RSL-RL (runner.save()), NON il formato custom
-di post_hoc_eval.py — chiavi sotto ck["model_state_dict"], sottomoduli
-trainabili con prefisso "student.", obs_norm a livello root senza prefisso.
-Verificato via dump reale del checkpoint (21 chiavi), non assunto.
-
-history_len derivato dalla shape di student.head.0.weight (1792/896=2),
-non da un io_descriptor che in questo checkpoint non esiste.
+The checkpoint is produced by ``runner.save()`` rather than the custom
+post-hoc format.  Trainable modules are stored under ``student.`` and the
+root-level observation normalizer has no prefix.  The history length is
+inferred from ``student.head.0.weight`` because this checkpoint has no
+I/O descriptor.
 """
 import torch
 import torch.nn as nn

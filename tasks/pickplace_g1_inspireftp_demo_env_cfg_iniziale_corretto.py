@@ -16,8 +16,8 @@ from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import SceneEntityCfg
 
-# Import della classe del task core (nome reale upstream confermato dal file:
-# pickplace_unitree_g1_inspire_hand_env_cfg.py — classe PickPlaceG1InspireFTPEnvCfg)
+# Import the core task class (the upstream file confirms this name:
+# pickplace_unitree_g1_inspire_hand_env_cfg.py, class PickPlaceG1InspireFTPEnvCfg).
 from isaaclab_tasks.manager_based.manipulation.pick_place.pickplace_unitree_g1_inspire_hand_env_cfg import (
     PickPlaceG1InspireFTPEnvCfg,
 )
@@ -34,27 +34,25 @@ import torch
 FINGER_TIP_LINKS = ["L_index_intermediate", "L_middle_intermediate", "L_pinky_intermediate", "L_ring_intermediate", "L_thumb_distal"]
 
 
-# ── Costanti di scena ─────────────────────────────────────────────────────────
-# DESK_TOP_Z allineato all'altezza che si aspetta l'upstream G1 (packing_table ~0.74 m).
-# Modificarla richiede di riposizionare anche il robot (vedi commenti in __post_init__).
-DESK_TOP_Z: float = 0.7        # quota del TOP del piano scrivania dal pavimento [m]
-DESK_THICKNESS: float = 0.04    # spessore del cuboide collider invisibile
+# ── Scene constants ────────────────────────────────────────────────────────────
+# DESK_TOP_Z matches the height expected by the upstream G1 packing table.
+# Changing it also requires repositioning the robot (see __post_init__).
+DESK_TOP_Z: float = 0.7        # desk-top height above the floor [m]
+DESK_THICKNESS: float = 0.04   # thickness of the invisible collider cuboid
 
-# OBJECT_HALF_H: dai bounds trimesh dell'oggetto originale, l'origine del mesh
-# sembrava vicina alla BASE (z da ~0 a ~54mm), non al centro. Quindi 0.0 è il
-# default più probabile DOPO la riconversione corretta — ma VERIFICA in GUI
-# dove sta il gizmo dell'origine rispetto alla mesh prima di lanciare. Se
-# l'origine risulta centrata, metti qui metà altezza reale dell'oggetto.
-OBJECT_HALF_H: float = 0.0      # metà altezza oggetto, SE l'origine è al centro — altrimenti 0.0
-SAFETY_GAP: float = 0.003       # gap anti-compenetrazione tra oggetto e piano [m]
+# OBJECT_HALF_H: trimesh bounds suggest that the mesh origin is near the base
+# (z approximately 0 to 54 mm), not at the center. Verify the origin gizmo in
+# the GUI before launching. If it is centered, set this to half the real height.
+OBJECT_HALF_H: float = 0.0      # object half-height when the origin is centered
+SAFETY_GAP: float = 0.003       # anti-intersection gap between object and table [m]
 
-# Path ai data risolto relativo al package (robusto, niente path assoluti hardcoded):
+# Resolve the data path relative to the package; do not hard-code an absolute path.
 _PKG_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DATA_DIR = os.path.join(_PKG_DIR, "data")
 
 
 def contact_forces_l2_multi(env, sensor_names: list[str]) -> torch.Tensor:
-    """Somma agile_mdp.contact_forces_l2 su più sensori single-body."""
+    """Sum ``agile_mdp.contact_forces_l2`` over multiple single-body sensors."""
     total = torch.zeros(env.num_envs, device=env.device)
     for name in sensor_names:
         total += agile_mdp.contact_forces_l2(env, sensor_cfg=SceneEntityCfg(name))
@@ -66,11 +64,11 @@ def contact_forces_l2_multi(env, sensor_names: list[str]) -> torch.Tensor:
 
 @configclass
 class RewardsCfg:
-    """Reward per RL pick-place.
+    """Reward terms for RL pick-and-place.
 
-    Le soglie x/y/z sono nel frame world di Isaac Lab.
-    Derivale dalla geometria reale della scena dopo averla vista in GUI (Step 7).
-    I valori sotto sono placeholder coerenti con DESK_TOP_Z=0.74.
+    The x/y/z thresholds use Isaac Lab's world frame.  Derive them from the
+    actual scene geometry after inspecting it in the GUI; the values below are
+    placeholders consistent with DESK_TOP_Z=0.74.
     
 
     pick_place = RewTerm(
@@ -78,19 +76,19 @@ class RewardsCfg:
         weight=1.0,
         params={
             "object_cfg": SceneEntityCfg("object"),
-            # area valida (scrivania) — adatta alle dimensioni reali
+            # Valid desk area; adjust to the actual dimensions.
             "min_x": -0.40,
             "max_x":  0.40,
             "min_y":  0.15,
             "max_y":  0.75,
-            "min_height": DESK_TOP_Z - 0.05,   # sotto questa quota = caduto
-            # volume target (contenitore) — adatta dopo aver posizionato il contenitore
+            "min_height": DESK_TOP_Z - 0.05,   # below this height, the object has fallen
+            # Target volume; adjust after positioning the container.
             "post_min_x":    0.10,
             "post_max_x":    0.35,
             "post_min_y":    0.30,
             "post_max_y":    0.55,
-            "post_min_height": DESK_TOP_Z + 0.00,   # fondo contenitore
-            "post_max_height": DESK_TOP_Z + 0.09,   # bordo superiore contenitore
+            "post_min_height": DESK_TOP_Z + 0.00,   # container floor
+            "post_max_height": DESK_TOP_Z + 0.09,   # container upper rim
         },
     )"""
     pick_place = RewTerm(
@@ -520,6 +518,5 @@ class PickPlaceG1InspireFTPDemoEnvCfg(PickPlaceG1InspireFTPEnvCfg):
                 continue
             joint_names = getattr(term, "joint_names", None)
             print(f"{name}: {type(term).__name__}  joint_names={joint_names}")
-
 
 

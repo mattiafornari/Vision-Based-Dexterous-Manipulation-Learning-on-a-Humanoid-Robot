@@ -1,19 +1,10 @@
-"""
-act_offline_metrics.py — estensioni specifiche per il training ACT offline
-(train_act_resnet18_pipeline.py), oltre a quanto gia' riusato as-is da
-metrics.py/backbone.py (regression_metrics, capture_preclip_norm,
-backbone_health).
+"""Utilities for offline ACT training.
 
-Quattro blocchi:
-  A. Augmentation immagine, toggle on/off (bonus riga gia' in tabella)
-  B. chunk_motion_quality — jerk/action-rate sui CHUNK indipendenti di ACT
-     (stessa cosa gia' nello script pastato, spostata qui per riuso pulito)
-  C. Logging W&B leggero: immagini campione + istogramma embedding
-     (NON carica mai file/artifact — solo scalar/immagini/istogrammi via
-     wandb.log, restano dentro la quota di storage run, non di artifact)
-  D. Diagnostica violazione limiti giunto, riuso di ArmSafetyClamp —
-     DISATTIVATA finche' non si conferma lo slice esatto di
-     `observation.state` (36-dim) che contiene i 7 giunti braccio.
+The module provides optional image augmentation, chunk-level motion-quality
+metrics, lightweight W&B image and embedding diagnostics, and an opt-in
+joint-limit diagnostic.  It reuses the regression, gradient, and backbone
+helpers from the neighboring metrics modules without adding runtime control
+to the offline policy.
 """
 
 from __future__ import annotations
@@ -21,36 +12,24 @@ from __future__ import annotations
 import torch
 
 # --------------------------------------------------------------------------- #
-# A. Augmentation — toggle on/off, valori conservativi (NON i numeri esatti
-#    VIRAL Tab.7 — non li ho a memoria precisi, dichiarato invece di indovinare)
+# A. Augmentation — conservative values; this is a toggle, not a VIRAL Table 7
+# reproduction.
 # --------------------------------------------------------------------------- #
 def build_image_augmentation(enabled: bool):
-    """Ritorna una callable (img_batch: (N,C,H,W) float in [0,1]) -> stesso
-    shape, oppure None se disabilitata (nessun overhead se enabled=False).
+    """Return a batch augmentation callable, or ``None`` when disabled.
 
-    Applicata DOPO il preprocessor di normalizzazione stats-based di LeRobot?
-    NO — applicala PRIMA (sui pixel grezzi in [0,1], prima di
-    `make_pre_post_processors`), altrimenti la normalizzazione calcolata sulle
-    tue dataset_stats non e' piu' valida per l'immagine perturbata. Vedi punto
-    d'uso in train_act_resnet18_pipeline.py.
-
-    DA VERIFICARE: torchvision.transforms.v2 funziona su batch (N,C,H,W)
-    direttamente nelle versioni recenti; se la tua e' vecchia, applica per-
-    immagine in un loop (piu' lento ma sempre corretto).
+    Apply it to raw [0, 1] pixels before LeRobot's stats-based preprocessing;
+    otherwise the dataset statistics no longer describe the perturbed image.
     """
     if not enabled:
         return None
 
     from torchvision.transforms import v2
 
-    # Valori conservativi (jitter moderato, non aggressivo — vedi nota in
-    # student_baseline_preparativi.md su augmentation troppo forte che
-    # "spegne" le feature di un backbone frozen; qui il backbone NON e'
-    # frozen (FREEZE_BACKBONE=False per ResNet18), ma la cautela resta valida
-    # per non destabilizzare la loss all'inizio del training).
+    # Use moderate jitter to avoid destabilizing the initial loss.
     tf = v2.Compose([
         v2.ColorJitter(brightness=0.15, contrast=0.15, saturation=0.15, hue=0.02),
-        v2.GaussianNoise(sigma=0.02),   # DA VERIFICARE: nome esatto/presenza in v2 secondo la tua versione torchvision
+        v2.GaussianNoise(sigma=0.02),   # Requires a recent torchvision v2.
     ])
 
     @torch.no_grad()
@@ -61,21 +40,15 @@ def build_image_augmentation(enabled: bool):
 
 
 # --------------------------------------------------------------------------- #
-# B. Motion quality sul chunk — jerk/action-rate per predizioni indipendenti
+# B. Motion quality for independent action chunks
 # --------------------------------------------------------------------------- #
 @torch.no_grad()
 def chunk_motion_quality(pred_chunk: torch.Tensor, prefix: str = "val/motion") -> dict[str, float]:
-    """pred_chunk: (B, T, D) in unita' fisiche (gia' post-processate).
+    """Compute jerk/action-rate metrics for independent ``(B, T, D)`` chunks.
 
-    Non riuso la classe MotionQuality di metrics.py: quella e' stateful,
-    pensata per UN SOLO stream sequenziale di rollout live. Qui ogni riga di
-    batch e' un chunk INDIPENDENTE — farli scorrere in un solo oggetto
-    stateful mescolerebbe transizioni fra chunk non correlati (jerk fasulli
-    ai bordi). Stessa formula (rate=diff, accel=diff seconda), applicata
-    per-sample lungo l'asse temporale del chunk, poi mediata — analogo alle
-    metriche jerk/motion-quality di AGILE (usate li' per regression test
-    deployment-oriented, stesso spirito qui: canary di smoothness, non un
-    termine di loss)."""
+    Each batch row is an independent sequence, so using the stateful live
+    rollout metric would create false boundary transitions.
+    """
     if pred_chunk.shape[1] < 3:
         return {}
     rate = pred_chunk[:, 1:] - pred_chunk[:, :-1]
@@ -87,14 +60,10 @@ def chunk_motion_quality(pred_chunk: torch.Tensor, prefix: str = "val/motion") -
 
 
 # --------------------------------------------------------------------------- #
-# C. Logging leggero — immagini campione + istogramma embedding
-#    Solo nel retrain finale (chiamare con enabled=False nei trial Optuna).
+# C. Lightweight logging — sample images and embedding histogram
 # --------------------------------------------------------------------------- #
 def log_sample_images(logger, img_batch: torch.Tensor, step: int, max_images: int = 4, key: str = "samples/rgb"):
-    """img_batch: (N,C,H,W) in [0,1]. Logga al massimo `max_images` — costo
-    trascurabile rispetto al budget storage (poche decine di KB/immagine
-    JPEG-compresse da W&B), ma va comunque chiamato con parsimonia (intervallo
-    largo), non ad ogni step."""
+    """Log at most ``max_images`` images from an [0, 1] image batch."""
     wandb_run = getattr(logger, "wandb", None)
     if wandb_run is None:
         return
@@ -104,10 +73,7 @@ def log_sample_images(logger, img_batch: torch.Tensor, step: int, max_images: in
 
 
 def log_embedding_histogram(logger, pooled: torch.Tensor, step: int, key: str = "backbone/embedding_hist"):
-    """pooled: (N, D) — un istogramma aggregato dei valori dell'embedding
-    (non un embedding projector completo: costo/complessita' non giustificati
-    ora — coerente con 'non overengineering'). Utile come canary visivo in
-    aggiunta alle statistiche scalari gia' in backbone_health()."""
+    """Log an aggregate embedding-value histogram as a lightweight canary."""
     wandb_run = getattr(logger, "wandb", None)
     if wandb_run is None:
         return

@@ -1,7 +1,7 @@
 import sys
 import torch
 
-sys.path.insert(0, "/workspace")  # <-- verifica sia il path corretto dello script di training
+sys.path.insert(0, "/workspace")  # <-- check sia il path corrected of the script di training
 
 from lerobot.datasets.lerobot_dataset import LeRobotDatasetMetadata
 from lerobot.utils.feature_utils import dataset_to_policy_features
@@ -10,10 +10,10 @@ from lerobot.policies.act.configuration_act import ACTConfig
 from lerobot.policies.act.modeling_act import ACTPolicy
 from lerobot.utils.constants import OBS_IMAGES, OBS_STATE
 
-# Import diretto dallo script di training — sicuro: tutto il codice pesante
+# Import diretto from the script di training — sicuro: everything the code pesante
 # (optuna, training loop) e' dentro `if __name__ == "__main__": main()`.
 from train_act_dinov3_frozen_bs128_chunk10_refine import (
-    DinoV3BackboneAdapter,      # noqa: F401  (serve solo per side-effect import/registrazione)
+    DinoV3BackboneAdapter,      # noqa: F401  (serve only per side-effect import/registrazione)
     swap_in_dinov3_backbone,
     CHUNK_SIZE,
     N_ACTION_STEPS,
@@ -24,7 +24,7 @@ assert DEVICE.type == "cuda", "atteso cuda per coerenza col training — verific
 # ============================================================
 # Pre-flight
 # ============================================================
-# huggingface-cli whoami   # <- verifica accesso al repo gated DINOv3 PRIMA di lanciare
+# huggingface-cli whoami   # <- check accesso al repo gated DINOv3 previously di lanciare
 print("CHUNK_SIZE:", CHUNK_SIZE, "N_ACTION_STEPS:", N_ACTION_STEPS)
 
 # ============================================================
@@ -41,26 +41,26 @@ input_features = {k: ft for k, ft in features.items() if k not in output_feature
 cfg = ACTConfig(
     input_features=input_features,
     output_features=output_features,
-    chunk_size=CHUNK_SIZE,          # =10, dalla stessa fonte usata in training (no hardcode duplicato)
+    chunk_size=CHUNK_SIZE,          # =10, from the stessa fonte used in training (no hardcode duplicato)
     n_action_steps=N_ACTION_STEPS,  # =10, idem
     # n_heads, dim_feedforward, n_encoder_layers, n_decoder_layers, dim_model:
-    # NON passati -> default ActConfig (8, 3200, 4, 1, 512), confermato non
-    # overriddati in questo run (args=None in wandb-metadata, nessun kwarg
-    # esplicito in build_config_for_trial/ACTConfig(...) oltre a quelli sopra).
+    # NOT passati -> default ActConfig (8, 3200, 4, 1, 512), confermato NOT
+    # overriddati in this run (args=None in wandb-metadata, no kwarg
+    # esplicito in build_config_for_trial/ACTConfig(...) oltre a quelli above).
 )
 # ============================================================
-# 2. Istanziazione + SWAP backbone PRIMA del load pesi
+# 2. Istanziazione + SWAP backbone previously del load weights
 # ============================================================
 # Ordine critico: ACTPolicy(cfg) istanzia di default il backbone ResNet18.
-# Se carichi i pesi prima dello swap, le chiavi del checkpoint relative al
+# Se carichi i weights previously of the swap, le chiavi del checkpoint relative al
 # DINOv3 (dino.model.*, channel_adapter.*) finiscono silenziosamente in
-# `unexpected`/`missing` invece di dare un errore di shape esplicito.
+# `unexpected`/`missing` instead of dare un error di shape esplicito.
 policy = ACTPolicy(cfg).to(DEVICE)
 swap_in_dinov3_backbone(policy, DEVICE)
-policy = policy.to(DEVICE)  # ri-applica: lo swap costruisce moduli nuovi
+policy = policy.to(DEVICE)  # ri-applica: lo swap costruisce moduli new
 
 # ============================================================
-# 3. Caricamento pesi
+# 3. Loading weights
 # ============================================================
 ckpt = torch.load(
     "/workspace/runs/act_dinov3_frozen_bs128_chunk10_refine_final/"
@@ -68,14 +68,14 @@ ckpt = torch.load(
     map_location=DEVICE,
 )
 # ============================================================
-# NOTA NORMALIZZAZIONE (nessun fix di codice qui, solo promemoria):
-# questo export NON include normalizzazione nel grafo (solo resize,
-# vedi sopra) — il checkpoint caricato e' quello ri-allenato con
+# Note NORMALIZZAZIONE (no fix di codice here, only promemoria):
+# this export NOT include normalizzazione in the grafo (only resize,
+# see above) — the loaded checkpoint and the retrained one con
 # statistiche ImageNet (suffisso "imagenetnorm"). Chi consuma
-# act_dinov3_convnext_corretto.onnx a runtime DEVE normalizzare
-# l'immagine con mean=[0.485,0.456,0.406] std=[0.229,0.224,0.225]
-# PRIMA di passarla al modello, altrimenti mismatch silenzioso
-# train/deploy (stesso bug gia' risolto in act_server_dinov3.py).
+# act_dinov3_convnext_corrected.onnx at runtime DEVE normalizzare
+# l'image con mean=[0.485,0.456,0.406] std=[0.229,0.224,0.225]
+# previously di passarla al model, altrimenti mismatch silenzioso
+# train/deploy (stesso bug already risolto in act_server_dinov3.py).
 # ============================================================
 missing, unexpected = policy.load_state_dict(ckpt["ema"], strict=False)
 print("missing:", missing)
@@ -85,7 +85,7 @@ assert not missing and not unexpected, (
     f"missing={missing}\nunexpected={unexpected}"
 )
 policy.eval()
-# 4. Wrapper forward-only — invariato nella struttura
+# 4. Wrapper forward-only — unchanged in the struttura
 # ============================================================
 class ACTExportWrapper(torch.nn.Module):
     def __init__(self, policy):
@@ -101,14 +101,14 @@ class ACTExportWrapper(torch.nn.Module):
 
 #wrapper = ACTExportWrapper(policy).to(DEVICE).eval()
 # Input 240x424 NATIVO del dataset — il resize a 224x224 richiesto da DINOv3
-# avviene DENTRO DinoV3BackboneAdapter.forward() (F.interpolate), quindi fa
-# parte del grafo esportato. Non serve pre-ridimensionare qui.
+# avviene DENTRO DinoV3BackboneAdapter.forward() (F.interpolate), therefore fa
+# parte del grafo esportato. NOT serve pre-ridimensionare here.
 #dummy_image = torch.randn(1, 3, 240, 424, device=DEVICE)
 #dummy_state = torch.randn(1, 36, device=DEVICE)
 # ============================================================
-# 4bis. Sposta su CPU SOLO per l'export — workaround noto del
+# 4bis. Sposta su CPU only per l'export — workaround noto del
 # legacy TorchScript exporter con constant folding su CUDA.
-# Il caricamento pesi sopra resta su CUDA, invariato.
+# Weight loading above remains su CUDA, unchanged.
 # ============================================================
 wrapper = ACTExportWrapper(policy).to(DEVICE).eval()
 dummy_image = torch.randn(1, 3, 240, 424, device=DEVICE)
@@ -118,9 +118,9 @@ wrapper = wrapper.to("cpu").eval()
 dummy_image = dummy_image.cpu()
 dummy_state = dummy_state.cpu()
 
-# ricalcola il riferimento QUI, sulla stessa device/wrapper che verrà
+# ricalcola il riferimento here, on the stessa device/wrapper che verrà
 # esportata — altrimenti il parity check confronta contro un forward
-# pass diverso (GPU) da quello effettivamente tracciato nell'ONNX
+# pass diverso (GPU) da that effettivamente tracciato nell'ONNX
 with torch.no_grad():
     out_ref = wrapper(dummy_image, dummy_state)
 assert tuple(out_ref.shape) == (1, CHUNK_SIZE, 9), f"shape inattesa: {tuple(out_ref.shape)}"
@@ -151,7 +151,7 @@ torch.onnx.export(
 )
 """
 # ============================================================
-# 7. Parity check — CPU va bene, nessun fp16 nel grafo (dtype=float32 ovunque)
+# 7. Parity check — CPU va bene, no fp16 in the grafo (dtype=float32 ovunque)
 # ============================================================
 import onnxruntime as ort
 import numpy as np

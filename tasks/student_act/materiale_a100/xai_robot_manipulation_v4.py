@@ -3,105 +3,105 @@
 XAI toolkit per policy di manipolazione robotica vision-based — v4.
 
 Rispetto a v3 (invariata tutta la Sezione originale + Sezione B + Sezione C:
-nessuna funzione/classe rimossa), QUESTO FILE aggiunge:
+no funzione/classe rimossa), this FILE aggiunge:
 
   (D) Causal link check — Sezione D: correlazione spaziale tra feature-
       saliency (ACT+adapter) e action-saliency sullo stesso frame. Chiude
-      il discorso causale end-to-end: verifica che i canali ri-pesati
+      il discorso causale end-to-end: check che i canali ri-pesati
       dall'adapter siano proprio quelli che la action head usa per
-      decidere l'azione, non solo che l'adapter "faccia qualcosa".
+      decidere l'azione, NOT only che l'adapter "faccia qualcosa".
 
-  (E) UMAP sulla TUA scena — Sezione E: a differenza del t-SNE di v3
-      (colorato solo per indice frame, quindi senza contenuto semantico),
-      qui si colora per un'etichetta fornita da te — fase del task
-      (approach/grasp/lift) o regione (oggetto/mano/sfondo) — cosi' si
+  (E) UMAP on the TUA scena — Sezione E: a differenza del t-SNE di v3
+      (colorato only per indice frame, therefore without contenuto semantico),
+      here si colora per un'etichetta fornita da te — fase del task
+      (approach/grasp/lift) o regione (object/hand/sfondo) — cosi' si
       vede se l'adapter separa meglio le fasi/regioni rilevanti rispetto
-      al DINOv3 vanilla. UMAP preferito a t-SNE (struttura globale piu'
-      stabile); se il tempo e' poco, tieni solo uno dei due.
+      al DINOv3 vanilla. UMAP preferito a t-SNE (struttura globale more
+      stabile); se il tempo and poco, tieni only uno dei due.
 
   (F) Physical XAI — Sezione F: correlazione temporale tra saliency
-      (quota energia su mano vs oggetto) ed eventi fisici (forza/contatto
-      sulla mano Inspire), per vedere se la salienza si sposta dall'oggetto
-      alla mano nel momento del contatto. 1-2 grafici, non di piu'.
+      (quota energia su hand vs object) ed eventi fisici (force/contatto
+      on the hand Inspire), per vedere se la salienza si sposta dall'object
+      alla hand in the momento del contatto. 1-2 grafici, NOT di more.
 
-  Fix ai 4 punti segnalati nel codice v3, verificati su HF transformers
+  Fix the four points identified in code v3, verified su HF transformers
   docs / GitHub issue tracker (vedi commenti inline "# [v4 FIX #n]"):
 
     #1 attention_rollout + HFDinoV3Backbone.forward + HFDinoV3ViTBackbone:
        DINOv3 (varianti ViT pubbliche, es. facebook/dinov3-*16-pretrain-
-       lvd1689m) ha CLS token + num_register_tokens register token PRIMA
-       dei patch token — confermato sulla docs ufficiale HF
+       lvd1689m) ha CLS token + num_register_tokens register token previously
+       dei patch token — confermato on the docs ufficiale HF
        (https://huggingface.co/docs/transformers/model_doc/dinov3):
            last_hidden_states.shape == (B, 1 + num_register_tokens + N, C)
            patch_features_flat = last_hidden_states[:, 1+num_register_tokens:, :]
-       v3 scartava solo il CLS (`fmap[:, 1:, :]`), quindi per un default di
+       v3 scartava only il CLS (`fmap[:, 1:, :]`), therefore per un default di
        4 register token (facebook/dinov3-vits16-pretrain-lvd1689m ecc.)
-       side*side != n e la funzione falliva con ValueError, oppure — nel
+       side*side != n and the funzione falliva con ValueError, oppure — in the
        caso peggiore in cui n restava comunque un quadrato per coincidenza
-       — la griglia spaziale risultava shiftata di 4 celle. Ora si legge
-       `model.config.num_register_tokens` dal checkpoint reale e si
-       scartano CLS+registri prima del reshape, ovunque nel file.
-       NOTA: questo fix riguarda SOLO le classi che parlano con l'API
+       — la griglia spaziale risultava shiftata of 4 celle. Ora si legge
+       `model.config.num_register_tokens` dal checkpoint real e si
+       scartano CLS+registri previously del reshape, ovunque in the file.
+       Note: this fix riguarda only le classi che parlano con l'API
        Transformers generica di HF (HFDinoV3Backbone, HFDinoV3ViTBackbone,
-       attention_rollout). Non tocca DinoV3ConvNextBackbone/
-       DinoV3BackboneAdapter del tuo backbone.py: quello e' un ConvNeXt
-       (non ViT) e la sua _tokens_to_feature_map gestisce gia'
-       correttamente t==49 (nessun token extra) vs t==50 (un token extra,
+       attention_rollout). NOT tocca DinoV3ConvNextBackbone/
+       DinoV3BackboneAdapter del tuo backbone.py: that and un ConvNeXt
+       (NOT ViT) and the sua _tokens_to_feature_map gestisce already
+       correctly t==49 (no token extra) vs t==50 (un token extra,
        gestito come singolo CLS-like — coerente con l'assenza di register
        token dichiarata nell'architettura ConvNeXt di DINOv3).
 
-    #2 Preprocessing / normalizzazione — QUESTO era il punto piu' delicato
-       segnalato ("verifica prima di fidarti del numero assoluto"), e la
-       risposta corretta non e' "scegli ImageNet o dataset_stats a
-       intuito": e' usare LA STESSA pipeline di preprocessing usata nel
-       training reale (train_act_dinov3_frozen_bs128_chunk10_refine.py),
-       che e' `make_pre_post_processors(cfg, dataset_stats=dataset_stats)`
+    #2 Preprocessing / normalizzazione — this era il punto more delicato
+       segnalato ("check previously di fidarti del numero assoluto"), and the
+       risposta correct NOT and "scegli ImageNet o dataset_stats a
+       intuito": and use LA STESSA pipeline di preprocessing used in the
+       training real (train_act_dinov3_frozen_bs128_chunk10_refine.py),
+       che and `make_pre_post_processors(cfg, dataset_stats=dataset_stats)`
        di LeRobot con `dataset_stats = LeRobotDatasetMetadata(...).stats`
-       — NON ImageNet generico hardcoded. Guardando la pipeline reale:
-         - il resize a 224x224 + "input gia' ImageNet-normalizzato" e' un
+       — NOT ImageNet generico hardcoded. Guardando la pipeline real:
+         - il resize a 224x224 + "input already ImageNet-normalizzato" and un
            contratto INTERNO di backbone.py/DinoV3ConvNextBackbone
            (docstring: "the input is expected to already be ImageNet-
-           normalized"), applicato DOPO il preprocessor LeRobot
-         - DinoV3BackboneAdapter.forward() nel training script NON applica
-           nessuna Normalize aggiuntiva: prende `x` (l'observation.image
-           gia' passata attraverso `preprocessor(raw_batch)`) e la resizza
-           soltanto — quindi e' `make_pre_post_processors` a dover gia'
-           produrre un tensore ImageNet-normalizzato, il che accade solo
+           normalized"), applicato after il preprocessor LeRobot
+         - DinoV3BackboneAdapter.forward() in the training script NOT applica
+           no Normalize aggiuntiva: prende `x` (l'observation.image
+           already passata attraverso `preprocessor(raw_batch)`) and the resizza
+           only — therefore and `make_pre_post_processors` must already
+           produrre un tensore ImageNet-normalizzato, il che accade only
            se `dataset_stats["observation.image"]` per quel dataset
-           coincide (o e' stato costruito per coincidere) con mean/std
+           coincide (o and stato costruito per coincidere) con mean/std
            ImageNet, oppure se ACTConfig.normalization_mapping mappa
-           VISUAL a IDENTITY e la ImageNet-normalization avviene altrove
-           nel tuo pipeline (es. in camera_configs.py / student_obs_cfg.py,
-           non incluso nei file che mi hai passato qui).
-       Percio' questo file NON assume piu' silenziosamente ImageNet: la
-       Sezione "Preprocessing reale" sotto costruisce lo STESSO
+           VISUAL a IDENTITY and the ImageNet-normalization avviene altrove
+           in the tuo pipeline (es. in camera_configs.py / student_obs_cfg.py,
+           NOT incluso nei file che mi hai passato here).
+       Percio' this file NOT assume more silenziosamente ImageNet: la
+       Sezione "Preprocessing real" below costruisce lo STESSO
        preprocessor del training (via LeRobotDatasetMetadata + ACTConfig +
-       make_pre_post_processors, stesso identico codice) quando gli passi
+       make_pre_post_processors, stesso identico codice) when gli passi
        --dataset-repo-id/--dataset-root, cosi' il confronto CKA/saliency
        vede esattamente l'input che ha visto il training. Il fallback
-       ImageNet hardcoded resta disponibile SOLO per HFDinoV3Backbone (il
-       modello scaricato "vanilla" da HF, che di suo si aspetta ImageNet —
-       confermato dal suo AutoImageProcessor) — mai piu' per il lato ACT.
+       ImageNet hardcoded remains available only per HFDinoV3Backbone (il
+       model scaricato "vanilla" da HF, che by default expects ImageNet —
+       confermato dal suo AutoImageProcessor) — mai more for the lato ACT.
 
     #3 grad_cam/eigen_cam con target_layers=[backbone]: confermato uso
-       valido di jacobgil/pytorch-grad-cam (hook diretto sul modulo
-       indicato quando il suo output e' gia' [B,C,H,W], nessun
-       reshape_transform necessario) — nessun fix di comportamento
-       necessario, aggiunto solo un controllo esplicito a runtime
+       valido di jacobgil/pytorch-grad-cam (hook diretto on the modulo
+       indicato when il suo output and already [B,C,H,W], no
+       reshape_transform required) — no fix di comportamento
+       required, Added only un controllo esplicito at runtime
        (_assert_spatial_feature_map) che fallisce con un messaggio chiaro
-       invece di un errore criptico interno alla libreria se in futuro un
-       backbone diverso restituisse un output non spaziale.
+       instead of un error criptico interno alla libreria se in futuro un
+       backbone diverso restituisse un output NOT spaziale.
 
     #4 Corrispondenza spaziale del pooling CKA (griglia 7x7 comune):
-       nessun fix di codice — resta un'ASSUNZIONE dichiarata (i due
+       no fix di codice — remains un'ASSUNZIONE dichiarata (i due
        backbone possono avere receptive field diversi), da scrivere in
-       tesi come limite del metodo, non un bug risolvibile nel codice.
+       tesi come limite del metodo, NOT un bug risolvibile in the codice.
 
 Dipendenze aggiuntive rispetto a v3:
   pip install umap-learn
-Per il preprocessing reale (fix #2), serve lerobot installato e importabile
-(stesso ambiente del training) — se non disponibile, il fallback ImageNet
-resta attivo ma con un warning esplicito stampato a ogni run, non silenzioso.
+for the preprocessing real (fix #2), serve lerobot installato e importabile
+(stesso ambiente del training) — se NOT available, il fallback ImageNet
+remains attivo ma con un warning esplicito stampato a ogni run, NOT silenzioso.
 """
 
 from __future__ import annotations
@@ -191,19 +191,19 @@ def load_image_native(
     width: int = 224,
     normalize_imagenet: bool = True,
 ) -> torch.Tensor:
-    """[v4 FIX #2] Default ora (224, 224): e' la risoluzione REALE vista da
-    DINOv3 in produzione (DINOV3_INPUT_SIZE in backbone.py e nel training
-    script), non (240, 424) — quella era la risoluzione raw di camera, che
+    """[v4 FIX #2] Default ora (224, 224): and la risoluzione real vista da
+    DINOv3 in produzione (DINOV3_INPUT_SIZE in backbone.py e in the training
+    script), NOT (240, 424) — quella era la risoluzione raw di camera, che
     viene comunque ricampionata a 224x224 dentro DinoV3BackboneAdapter
-    PRIMA di entrare in DINOv3.
+    previously di entrare in DINOv3.
 
-    normalize_imagenet=True e' un FALLBACK, non piu' l'assunzione di
-    default silenziosa: usalo solo per HFDinoV3Backbone (il modello
-    "vanilla" scaricato da HF, che si aspetta davvero ImageNet — confermato
-    dal suo AutoImageProcessor). Per il lato ACT (ACTAdapterBackbone) usa
-    invece build_lerobot_preprocessor() + load_image_lerobot() sotto, che
+    normalize_imagenet=True and un FALLBACK, NOT more l'assunzione di
+    default silenziosa: usalo only per HFDinoV3Backbone (il model
+    "vanilla" scaricato da HF, che expects davvero ImageNet — confermato
+    dal suo AutoImageProcessor). for the lato ACT (ACTAdapterBackbone) usa
+    instead build_lerobot_preprocessor() + load_image_lerobot() below, che
     replica ESATTAMENTE make_pre_post_processors(cfg, dataset_stats=...)
-    del training reale — non assume piu' che dataset_stats coincida con
+    del training real — NOT assume more che dataset_stats coincida con
     ImageNet."""
     img = Image.open(path).convert("RGB")
     x = transforms.ToTensor()(img).unsqueeze(0)  # [1,3,H0,W0], float in [0,1]
@@ -512,8 +512,8 @@ def save_html(fig: go.Figure, path: Path) -> None:
 
 
 # =============================================================================
-# ==================  SEZIONE B' — PREPROCESSING REALE (fix #2)  ============
-# Non assume ImageNet: replica ESATTAMENTE la pipeline del training reale
+# ==================  SEZIONE B' — PREPROCESSING real (fix #2)  ============
+# NOT assume ImageNet: replica ESATTAMENTE la pipeline del training real
 # (train_act_dinov3_frozen_bs128_chunk10_refine.py), che normalizza tramite
 # LeRobot make_pre_post_processors(cfg, dataset_stats=dataset_metadata.stats)
 # — qualunque essa sia (ImageNet, statistiche del tuo dataset, o identity).
@@ -526,12 +526,12 @@ def build_lerobot_preprocessor(
     chunk_size: int = 10,
     n_action_steps: Optional[int] = None,
 ):
-    """Ricostruisce lo STESSO preprocessor usato in
+    """Ricostruisce lo STESSO preprocessor used in
     train_act_dinov3_frozen_bs128_chunk10_refine.py::main(), stesse
     chiamate (LeRobotDatasetMetadata -> dataset_to_policy_features ->
     ACTConfig -> make_pre_post_processors(cfg, dataset_stats=meta.stats)).
-    Nessuna assunzione su cosa faccia internamente la normalizzazione: e'
-    letteralmente lo stesso oggetto che il training ha usato per produrre
+    no assunzione su cosa faccia internamente la normalizzazione: and
+    letteralmente lo stesso object che il training ha used per produrre
     gli `observation.image` che DinoV3BackboneAdapter.forward() riceve.
 
     Richiede lerobot installato e importabile nello stesso ambiente."""
@@ -545,7 +545,7 @@ def build_lerobot_preprocessor(
     from lerobot.policies.factory import make_pre_post_processors
 
     meta = LeRobotDatasetMetadata(dataset_repo_id, root=dataset_root)
-    # --- FIX: allinea al training corretto (backbone DINOv3 frozen → ImageNet norm) ---
+    # --- FIX: allinea al training corrected (backbone DINOv3 frozen → ImageNet norm) ---
     meta.stats["observation.image"]["mean"] = torch.tensor(
         IMAGENET_MEAN, dtype=torch.float32
     ).reshape(meta.stats["observation.image"]["mean"].shape)
@@ -582,11 +582,11 @@ def load_frame_for_act(
     lerobot_preprocessor=None,
     fallback_native_hw: Tuple[int, int] = (224, 224),
 ) -> torch.Tensor:
-    """Punto di ingresso unico per il lato ACT: usa il preprocessor
-    LeRobot reale se disponibile (fix #2), altrimenti fallback su
+    """Punto di ingresso unico for the lato ACT: usa il preprocessor
+    LeRobot real se available (fix #2), altrimenti fallback su
     load_image_native con normalizzazione ImageNet — MA stampa un warning
-    esplicito, non silenzioso, perche' in quel caso il numero assoluto di
-    CKA/saliency NON e' garantito confrontabile 1:1 col training reale."""
+    esplicito, NOT silenzioso, because' in quel caso il numero assoluto di
+    CKA/saliency NOT and garantito confrontabile 1:1 col training real."""
     if lerobot_preprocessor is not None:
         return load_image_lerobot(path, lerobot_preprocessor)
     print(
@@ -611,9 +611,9 @@ class FeatureBackbone(nn.Module):
 
 
 class HFDinoV3Backbone(FeatureBackbone):
-    """Lato HF-vanilla: qui l'ImageNet normalization resta corretta di
-    default (non un'assunzione, ma il contratto dichiarato dall'
-    AutoImageProcessor del modello HF reale — vedi docs.huggingface.co/
+    """Lato HF-vanilla: here l'ImageNet normalization remains correct di
+    default (NOT un'assunzione, ma il contratto dichiarato dall'
+    AutoImageProcessor del model HF real — vedi docs.huggingface.co/
     transformers/model_doc/dinov3)."""
 
     def __init__(self, model_name: str):
@@ -746,7 +746,7 @@ def run_representation_comparison(
     for fp in frame_paths:
         # HF-vanilla: ImageNet (contratto del suo AutoImageProcessor).
         image_hf = load_image_native(fp, native_hw[0], native_hw[1], normalize_imagenet=True).to(device)
-        # ACT+adapter: preprocessor LeRobot reale se disponibile [v4 FIX #2].
+        # ACT+adapter: preprocessor LeRobot real se available [v4 FIX #2].
         image_act = load_frame_for_act(fp, lerobot_preprocessor, native_hw).to(device)
 
         rgb = tensor_to_rgb(image_hf)
@@ -808,8 +808,8 @@ class _FeatureEnergyTarget:
 
 
 def _assert_spatial_feature_map(feat: torch.Tensor, who: str) -> None:
-    """[v4 FIX #3] Fail-fast esplicito invece di un errore criptico dentro
-    pytorch-grad-cam se backbone(image) non produce [B,C,H,W]."""
+    """[v4 FIX #3] Fail-fast esplicito instead of un error criptico dentro
+    pytorch-grad-cam se backbone(image) NOT produce [B,C,H,W]."""
     if feat.ndim != 4:
         raise RuntimeError(
             f"{who}: target_layers=[backbone] richiede che backbone(image) "
@@ -858,7 +858,7 @@ class HFDinoV3ViTBackbone(FeatureBackbone):
         for p in self.model.parameters():
             p.requires_grad_(False)
         # [v4 FIX #1] num_register_tokens letto dal config del checkpoint
-        # reale (confermato su transformers docs: 4 di default per
+        # real (confermato su transformers docs: 4 di default per
         # facebook/dinov3-*16-pretrain-lvd1689m).
         self.num_register_tokens = getattr(self.model.config, "num_register_tokens", 0)
 
@@ -883,8 +883,8 @@ class HFDinoV3ViTBackbone(FeatureBackbone):
 def attention_rollout(attentions: Sequence[torch.Tensor], num_register_tokens: int = 0) -> np.ndarray:
     """[v4 FIX #1] Attention Rollout (Abnar & Zuidema, 2020). Layout token
     DINOv3 (varianti ViT pubbliche) confermato su transformers docs:
-    [CLS, register_0..register_{k-1}, patch_0..patch_{N-1}], quindi i
-    patch token iniziano a indice 1+num_register_tokens, non 1."""
+    [CLS, register_0..register_{k-1}, patch_0..patch_{N-1}], therefore i
+    patch token iniziano a indice 1+num_register_tokens, NOT 1."""
     result = torch.eye(attentions[0].shape[-1], device=attentions[0].device)
     for attn in attentions:
         attn = attn.mean(dim=1)[0]
@@ -1454,7 +1454,7 @@ def run_umap_comparison(
 
 
 # =============================================================================
-# ====================  SEZIONE F — PHYSICAL XAI (contatto/forza)  =========
+# ====================  SEZIONE F — PHYSICAL XAI (contatto/force)  =========
 # =============================================================================
 
 

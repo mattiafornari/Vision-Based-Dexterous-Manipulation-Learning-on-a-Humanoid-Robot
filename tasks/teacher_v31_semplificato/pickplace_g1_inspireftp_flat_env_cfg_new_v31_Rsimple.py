@@ -2,40 +2,40 @@
 pickplace_env_cfg_flat — v23 — G1 + Inspire RH56DFTP, pick&place unimanuale SX.
 
 ACTION SPACE: 9 DoF
-    [0:7] giunti braccio SX (offset = posa di pregrasp calibrata)
+    [0:7] giunti arm SX (offset = posa di pregrasp calibrata)
     [7]   alpha_fingers -> index / middle / pinky / ring
     [8]   alpha_thumb   -> thumb yaw + thumb pitch
 
 DECISIONI CHIAVE
 ----------------
-1. `default_joint_pos` del braccio SX = PREGRASP. Azione zero = mano gia' sopra
-   l'oggetto. Senza questo il centro dello spazio d'azione e' a ~50 cm
-   dall'oggetto e PPO deve trovare l'oggetto per caso in R^7.
-2. Le pose CLOSE sono i LIMITI DI GIUNTO, non pose di contatto misurate.
-   Un PD genera forza solo per errore di posizione: se il target coincide con
-   il contatto la forza di presa e' identicamente zero. Portando CLOSE al
-   limite, `alpha` continuo in [0,1] lascia alla policy la scelta del punto
-   di arresto, e il margine di sovra-chiusura e' quello che genera forza.
-   Non serve conoscere il punto di contatto a priori.
+1. `default_joint_pos` del arm SX = PREGRASP. Azione zero = hand already above
+   l'object. without this il centro of the spazio d'azione and a ~50 cm
+   dall'object e PPO deve trovare l'object per caso in R^7.
+2. Le pose CLOSE sono i LIMITI DI joint, NOT pose di contatto misurate.
+   Un PD genera force only per error di posizione: se il target coincide con
+   il contatto la force di grasp and identicamente zero. Portando CLOSE al
+   limite, `alpha` continuo in [0,1] leaves alla policy la scelta del punto
+   di arresto, and the margine di over-closure and that che genera force.
+   NOT serve conoscere il punto di contatto a priori.
 3. `alpha_thumb` sweepa lo yaw da THUMB_YAW_OPEN a THUMB_YAW_OPPOSED. In v20
-   lo yaw era congelato a 0.675 -> il pollice non entrava mai in opposizione
+   lo yaw era congelato a 0.675 -> il pollice NOT entrava mai in opposizione
    -> `m_thumb` = 0 dall'iter 0 -> tutta la catena di reward morta.
 4. Terminazione su caduta = "neutral". Con gamma=0.995 una terminazione "bad"
-   con sigma=5 si amplifica a ~-1000 nello spazio dei valori: diventa
-   matematicamente ottimale NON toccare l'oggetto.
-5. Rumore sulla posa oggetto nelle osservazioni della policy fin da subito
-   (lo student la stimera' da RGB-D con ~1 cm di errore). Il critic usa un
+   con sigma=5 si amplifica a ~-1000 nello spazio dei values: diventa
+   matematicamente ottimale NOT toccare l'object.
+5. Rumore on the posa object nelle osservazioni of the policy fin da subito
+   (lo student la stimera' da RGB-D con ~1 cm di error). Il critic usa un
    gruppo separato con stato pulito.
-6. Nessuna terminazione sul successo: bonus sparso a peso alto.
+6. no terminazione on the success: bonus sparso a peso alto.
 
 RSI SINTETICA
 -------------
-Tre modalita' di reset campionate per-env con annealing dalla fine verso
-l'inizio. E' il fix a leva piu' alta di tutto il file: VIRAL (Fig. 9) misura
-teacher sotto il 10% senza RSI e ~95% con RSI, sullo stesso robot.
-La modalita' 2 (braccio sopra il contenitore) richiede la calibrazione di
+Tre modalita' di reset campionate per-env con annealing from the fine verso
+the start. and il highest-impact fix in the file: VIRAL (Fig. 9) measures
+teacher below the 10% without RSI e ~95% con RSI, sullo stesso robot.
+La modalita' 2 (arm above il container) richiede la calibrazione di
 `_OVERBOX_ARM` / `_OVERBOX_OBJ`. Finche' `_OVERBOX_ARM is None` la modalita' 2
-e' disattivata e restano le modalita' 0 e 1.
+and disattivata e restano le modalita' 0 e 1.
 """
 
 import os
@@ -65,8 +65,8 @@ from agile.rl_env.termination_cfg import DoneTermCfg as DoneTerm
 from isaaclab_assets.robots.unitree import G1_INSPIRE_FTP_CFG  # isort: skip
 from isaaclab_tasks.manager_based.manipulation.pick_place import mdp as pickplace_mdp
 
-from isaaclab.envs.mdp.actions import RelativeJointPositionActionCfg   # NUOVO
-from .rsi_buffer import get_buffer                                     # NUOVO
+from isaaclab.envs.mdp.actions import RelativeJointPositionActionCfg   # new
+from .rsi_buffer import get_buffer                                     # new
 
 #from . import rewards_viral_v26 as R
 from . import rewards_viral as R
@@ -76,21 +76,21 @@ from . import rewards_viral as R
 # =============================================================================
 DESK_TOP_Z = 0.70
 DESK_THICKNESS = 0.04
-TABLE_REF_Z = DESK_TOP_Z + 0.02          # centro dell'oggetto appoggiato
-OBJECT_MASS = 0.20                        # kg, allineato all'oggetto reale
+TABLE_REF_Z = DESK_TOP_Z + 0.02          # centro dell'object appoggiato
+OBJECT_MASS = 0.20                        # kg, allineato all'object real
 
-CONTAINER_SPAWN = (-0.04, 0.31, DESK_TOP_Z)   # -0.09 offset tentativo, -0.94 allineato con le demo diff ikspigolo USD, SOLO init_state (-5cm su x)
+CONTAINER_SPAWN = (-0.04, 0.31, DESK_TOP_Z)   # -0.09 offset attempt, -0.94 allineato con le demo diff ikspigolo USD, only init_state (-5cm su x)
 Z_IN = 0.756 #0.728                                   # quota di riposo dentro
 CLEAR_Z = 0.93                                 # quota di scavalco del bordo
 # GOAL_XY = punto verificato raggiungibile dal braccio (letto da slider, stesso
-# XY di _OVERBOX_OBJ), NON il centro geometrico della cavita': il centro
+# XY of _OVERBOX_OBJ), NOT the geometric center of the cavity: the center
 # (0.11, 0.61) e' risultato cinematicamente irraggiungibile per questo braccio.
 GOAL_XY = (0.071, 0.526) #(0.035, 0.420)
 # bbox container misurata via BBoxCache: x[-0.09,0.31] y[0.31,0.91] z[0.70,0.90]
 # margine minimo da GOAL_XY a una parete = 11cm (lato y_min). INNER_R=0.08
-# lascia 3cm di sicurezza dalla parete piu' vicina (copre jitter RSI + rumore).
+# leaves 3cm di sicurezza from the parete more vicina (copre jitter RSI + rumore).
 INNER_R = 0.09 #0.08
-CONTAINER_POS = (*GOAL_XY, Z_IN)               # SOLO reward
+CONTAINER_POS = (*GOAL_XY, Z_IN)               # only reward
 
 _PKG_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DATA_DIR = os.path.join(_PKG_DIR, "data")
@@ -121,7 +121,7 @@ _LEFT_ARM_JOINTS = [
     "left_wrist_pitch_joint",
 ]
 
-# --- gruppo A: 4 dita (intermediate accoppiati per mimic tendineo) -----------
+# --- gruppo A: 4 fingers (intermediate coupled per mimic tendon-driven) -----------
 _FINGER_JOINTS = [
     "L_index_proximal_joint",
     "L_middle_proximal_joint",
@@ -130,17 +130,17 @@ _FINGER_JOINTS = [
 ]
 FINGERS_OPEN = [0.0, 0.0, 0.0, 0.0]
 #FINGERS_CLOSE = [1.615, 0.0, 0.0, 0.0]   # solo index chiude
-FINGERS_CLOSE = [1.615, 1.615, 1.615, 1.615]   # ~limite giunto, verificato nell'USD
+FINGERS_CLOSE = [1.615, 1.615, 1.615, 1.615]   # ~joint limit, verified nell'USD
 
 # --- gruppo B: pollice, 2 giunti attuati ------------------------------------
 _THUMB_JOINTS = [
     "L_thumb_proximal_yaw_joint",
     "L_thumb_proximal_pitch_joint",
 ]
-THUMB_YAW_OPEN = -0.09   # era -0.10: IsaacLab controlla > lower_bound, non >= -0.10   # verificato in viewer: nessuna compenetrazione (era 0.675)
-THUMB_YAW_OPPOSED = 1.290                  # ~limite giunto 1.30
+THUMB_YAW_OPEN = -0.09   # era -0.10: IsaacLab controlla > lower_bound, NOT >= -0.10   # verified in viewer: no compenetrazione (era 0.675)
+THUMB_YAW_OPPOSED = 1.290                  # ~joint limit 1.30
 THUMB_PITCH_OPEN = 0.025
-THUMB_PITCH_CLOSE = 0.490                  # ~limite giunto 0.50
+THUMB_PITCH_CLOSE = 0.490                  # ~joint limit 0.50
 THUMB_OPEN = [THUMB_YAW_OPEN, THUMB_PITCH_OPEN]
 THUMB_CLOSE = [THUMB_YAW_OPPOSED, THUMB_PITCH_CLOSE]
 
@@ -172,7 +172,7 @@ RIGHT_HAND_OPEN_POSE = {
     ]
 }
 
-# 5 sensori, allineati all'hardware reale (i 17 tattili sono esclusi)
+# 5 sensori, allineati all'hardware real (i 17 tattili sono esclusi)
 FINGERTIP_SENSOR_NAMES = (
     "fingertip_contact_index",
     "fingertip_contact_middle",
@@ -202,8 +202,8 @@ ARM_STIFFNESS = {
 }
 ARM_DAMPING = {k: v / 10.0 for k, v in ARM_STIFFNESS.items()}
 
-# Valori da SysID (CMA-ES) sulla mano reale. NON amplificarli: il moltiplicatore
-# x5 allarga il gap sim2real. La leva per la forza di presa e' effort_limit_sim.
+# values da SysID (CMA-ES) on the hand real. NOT amplificarli: il moltiplicatore
+# x5 widens il gap sim2real. The grasp-force control is effort_limit_sim.
 HAND_STIFFNESS = {
     "L_pinky_proximal_joint": 0.6698,
     "L_pinky_intermediate_joint": 0.6698,
@@ -239,23 +239,23 @@ HAND_DAMPING = {
 _CONTROLLED_JOINTS = _LEFT_ARM_JOINTS + _FINGER_JOINTS + _THUMB_JOINTS
 
 # =============================================================================
-# AZIONE MANO — 2 scalari
+# AZIONE hand — 2 scalari
 # =============================================================================
 class HandSynergyActionTerm(ActionTerm):
     """2 scalari in [-1,1]: [alpha_fingers, alpha_thumb].
 
-    Perche' 2 e non 1: il pollice deve raggiungere l'opposizione con un timing
-    DIVERSO dalla flessione delle dita. Con un solo alpha i due gruppi sono
-    vincolati alla stessa timeline monotona e la presa "pollice sulla parete
-    esterna / dita nella cavita'" non e' esprimibile.
-    Perche' 2 e non 13: dimensionalita' 9 invece di 20, e il sequencing fine
-    non serve per una power grasp statica.
+    because' 2 e NOT 1: il pollice deve raggiungere l'opposizione con un timing
+    DIVERSO from the flessione of the fingers. Con un only alpha i due gruppi sono
+    vincolati alla stessa timeline monotona and the grasp "pollice on the parete
+    esterna / fingers in the cavity" NOT and expressible.
+    because' 2 e NOT 13: dimensionalita' 9 instead of 20, and the sequencing fine
+    NOT serve per una power grasp statica.
 
     Mapping deploy (RH56DFTP, manuale 2.6.8, 6 motori):
         ANGLE_SET[0:4] = int(alpha_fingers_01 * 1000)   # pinky, ring, middle, index
         ANGLE_SET[4]   = int(alpha_thumb_01   * 1000)   # thumb bending
         ANGLE_SET[5]   = int(alpha_thumb_01   * 1000)   # thumb rotation
-    Il reale ha bending e rotation su motori separati: 2 scalari mappano
+    Il real ha bending e rotation su motori separati: 2 scalari mappano
     meglio del singolo alpha.
     """
 
@@ -282,7 +282,7 @@ class HandSynergyActionTerm(ActionTerm):
 
         self._raw = torch.zeros(env.num_envs, 2, device=env.device)
         self._alpha = torch.zeros(env.num_envs, 2, device=env.device)
-        # scritta da rsi_seed: l'action_manager.reset() gira DOPO gli event
+        # scritta da rsi_seed: l'action_manager.reset() gira after gli event
         self.seed_alpha = torch.zeros(env.num_envs, 2, device=env.device)
         self._f_proc = self._f_open.unsqueeze(0).repeat(env.num_envs, 1)
         self._t_proc = self._t_open.unsqueeze(0).repeat(env.num_envs, 1)
@@ -321,9 +321,9 @@ class HandSynergyActionTerm(ActionTerm):
         delta = torch.minimum(torch.maximum(delta, -self._rate), self._rate)
         self._alpha += delta
         self._recompute()"""
-        # DELTA: azione 0 = mantieni la chiusura corrente. Con la forma assoluta
+        # DELTA: azione 0 = mantieni la chiusura corrente. with the forma assoluta
         # (target = 0.5*(a+1)) l'azione 0 comandava alpha=0.5, quindi uno
-        # snapshot seminato a 0.7 si riapriva da solo dopo il reset.
+        # snapshot seminato a 0.7 si riapriva da only after il reset.
         self._alpha = torch.clamp(
             self._alpha + self._rate * torch.clamp(actions, -1.0, 1.0), 0.0, 1.0
         )
@@ -338,7 +338,7 @@ class HandSynergyActionTerm(ActionTerm):
 class HandSynergyActionCfg(ActionTermCfg):
     class_type: type = HandSynergyActionTerm
     asset_name: str = "robot"
-    # 0.033 * 30 step @50Hz = 600 ms per la corsa completa: spec RH56DFTP 2.6.8
+    # 0.033 * 30 step @50Hz = 600 ms for the corsa completa: spec RH56DFTP 2.6.8
     rate_fingers: float = 0.033
     rate_thumb: float = 0.033
 
@@ -394,22 +394,22 @@ def hold_right_side(env, env_ids):
 """
 
 # ---------------------------------------------------------------- RSI sintetica
-# CALIBRARE: braccio con l'oggetto in mano sopra il contenitore, z_obj ~0.95.
-# Procedura: viewer DEBUG, parti dal pregrasp con la mano chiusa sull'oggetto,
-# portala sopra il contenitore con gli slider (o con Pink IK), poi leggi
+# CALIBRARE: arm con l'object in hand above il container, z_obj ~0.95.
+# Procedura: viewer DEBUG, parti dal pregrasp with the hand chiusa sull'object,
+# portala above il container con gli slider (o con Pink IK), poi leggi
 #   robot.data.joint_pos[0, idx]                        -> _OVERBOX_ARM
 #   obj.data.root_pos_w[0] - env.scene.env_origins[0]   -> _OVERBOX_OBJ
-# Finche' resta None la modalita' 2 e' disattivata.
+# Finche' remains None la modalita' 2 and disattivata.
 #_OVERBOX_ARM =  None #[-1.268, 0.109, -0.666, 0.932, -0.685, 0.933, -0.399]
 # ordine: pitch, roll, yaw, elbow, wrist_yaw, wrist_roll, wrist_pitch
-# letto da slider GUI DEBUG con mano chiusa sull'oggetto sopra il container
+# letto da slider GUI DEBUG con hand chiusa sull'object above il container
 #_OVERBOX_OBJ = (0.035, 0.420, 0.938)   # letto da slider, stesso XY di GOAL_XY
 
 #RSI_ANNEAL_STEPS = 4000 * 48   # iterazioni * num_steps_per_env
 #RSI_OFFSET = 0                 # common_step_counter NON e' nel checkpoint:
                                # al resume va impostato al punto di ripartenza
 #RSI_ALPHA_SEED = 0.6           # meta' corsa: contatto plausibile senza
-                               # compenetrazione da sovra-chiusura scritta
+                               # compenetrazione da over-closure scritta
 RSI_ANNEAL_STEPS = 6000 * 48   # iterazioni * num_steps_per_env
 RSI_OFFSET = 0                 # al resume: common_step_counter di ripartenza
 # Per v29 resume dell'actor da v28 .pt
@@ -507,7 +507,7 @@ def _p_scratch(env) -> float:
         obj.write_root_state_to_sim(root, env_ids=over)"""
     
 def rsi_seed(env, env_ids, jitter_arm: float = 0.02, jitter_obj: float = 0.005):
-    """ULTIMO EventTerm mode='reset'. Semina braccio, mano e oggetto da demo."""
+    """ULTIMO EventTerm mode='reset'. Semina arm, hand e object da demo."""
     if env_ids is None or len(env_ids) == 0:
         return
     buf = get_buffer(RSI_BUFFER_PATH, env.device)
@@ -523,7 +523,7 @@ def rsi_seed(env, env_ids, jitter_arm: float = 0.02, jitter_obj: float = 0.005):
 
     k = buf.sample(len(seeded))
 
-    # --- braccio
+    # --- arm
     idx = torch.tensor(
         [robot.data.joint_names.index(n) for n in _LEFT_ARM_JOINTS],
         device=env.device,
@@ -534,8 +534,8 @@ def rsi_seed(env, env_ids, jitter_arm: float = 0.02, jitter_obj: float = 0.005):
     )
     robot.set_joint_position_target(arm, joint_ids=idx, env_ids=seeded)
 
-    # --- mano: stato giunti E alpha interno devono combaciare, altrimenti al
-    # primo step il PD strappa verso l'altro valore.
+    # --- hand: stato giunti E alpha interno devono combaciare, altrimenti al
+    # primo step il PD strappa verso l'altro value.
     a = buf.alpha[k]                                     # (k, 2)
     f_open = torch.tensor(FINGERS_OPEN, device=env.device)
     f_close = torch.tensor(FINGERS_CLOSE, device=env.device)
@@ -560,7 +560,7 @@ def rsi_seed(env, env_ids, jitter_arm: float = 0.02, jitter_obj: float = 0.005):
     robot.set_joint_position_target(t_q, joint_ids=tid, env_ids=seeded)
     hand.seed_alpha[seeded] = a
 
-    # --- oggetto
+    # --- object
     root = obj.data.default_root_state[seeded].clone()
     root[:, :3] = buf.obj_pos[k] + env.scene.env_origins[seeded]
     root[:, :3] += torch.randn_like(root[:, :3]) * jitter_obj
@@ -591,7 +591,7 @@ class PickPlaceSceneCfg(InteractiveSceneCfg):
             pos=(0.0, 0.0, 0.793),
             rot=(0.7071068, 0.0, 0.0, 0.7071068),
             joint_pos={
-                # default del braccio SX = pregrasp, non zero
+                # default del arm SX = pregrasp, NOT zero
                 #**dict(zip(_LEFT_ARM_JOINTS, _PREGRASP_ARM)),
                 **{n: 0.0 for n in _LEFT_ARM_JOINTS},
                 **RIGHT_ARM_HOLD_POSE,
@@ -674,7 +674,7 @@ class PickPlaceSceneCfg(InteractiveSceneCfg):
         init_state=AssetBaseCfg.InitialStateCfg(pos=CONTAINER_SPAWN),
     )
 
-    # 5 sensori separati: con un sensore unico a regex force_matrix_w resta
+    # 5 sensori separati: con un sensore unico a regex force_matrix_w remains
     # None (IsaacLab #2856)
     fingertip_contact_index = _contact_sensor("L_index_intermediate")
     fingertip_contact_middle = _contact_sensor("L_middle_intermediate")
@@ -708,7 +708,7 @@ class ActionsCfg:
     arm_action = RelativeJointPositionActionCfg(
         asset_name="robot",
         joint_names=_LEFT_ARM_JOINTS,
-        # rad/step @50Hz. 0.05 -> 2.5 rad/s a saturazione, sotto il limite G1.
+        # rad/step @50Hz. 0.05 -> 2.5 rad/s a saturazione, below il limite G1.
         scale={
             "left_shoulder_.*": 0.05,
             "left_elbow_joint": 0.05,
@@ -765,9 +765,9 @@ class ObservationsCfg:
     class PolicyCfg(ObsGroup):
         """Cio' che lo student potra' ricostruire: propriocezione + posa stimata.
 
-        Il rumore sulla posa oggetto NON e' opzionale. Sigma ~1 cm e' l'errore
+        Il rumore on the posa object NOT and optional. Sigma ~1 cm and l'error
         tipico di una stima di posa da D435i a 40-60 cm. Un teacher addestrato
-        su ground truth pulita non e' clonabile.
+        su ground truth pulita NOT and clonabile.
         """
 
         arm_joint_pos = ObsTerm(
@@ -778,7 +778,7 @@ class ObservationsCfg:
             func=base_mdp.joint_pos_rel,
             params={"asset_cfg": SceneEntityCfg("robot", joint_names=["L_.*"])},
         )
-        # noise floor reale sigma ~0.12 N
+        # noise floor real sigma ~0.12 N
         fingertip_forces = ObsTerm(
             func=fingertip_forces_obs, noise=Unoise(n_min=-0.15, n_max=0.15)
         )
@@ -805,9 +805,9 @@ class ObservationsCfg:
 
     @configclass
     class CriticCfg(ObsGroup):  
-        """Critic asimmetrico: stato PULITO, non clonabile e non serve che lo sia.
+        """Critic asimmetrico: stato PULITO, NOT clonabile e NOT serve che lo sia.
 
-        Riduce la varianza del value senza toccare la clonabilita' della policy.
+        Riduce la varianza del value without toccare la clonabilita' of the policy.
         """
 
         arm_joint_pos = ObsTerm(
@@ -865,10 +865,10 @@ class ObservationsCfg:
 
 
 # =============================================================================
-# REWARD — pesi fissi, nessun curriculum
+# REWARD — weights fissi, no curriculum
 # =============================================================================
-# Tre istanze separate: SceneEntityCfg.resolve() scrive joint_ids sull'oggetto,
-# condividerne una sola fra piu' RewTerm e' fragile.
+# Tre istanze separate: SceneEntityCfg.resolve() scrive joint_ids sull'object,
+# condividerne a single fra more RewTerm and fragile.
 _C_VEL = SceneEntityCfg("robot", joint_names=_CONTROLLED_JOINTS)
 _C_TAU = SceneEntityCfg("robot", joint_names=_CONTROLLED_JOINTS)
 _C_ACC = SceneEntityCfg("robot", joint_names=_CONTROLLED_JOINTS)
@@ -1063,7 +1063,7 @@ class RewardsCfg:
 @configclass
 class RewardsCfg:
  
-    # ----- TASK: 6 termini, nessun gate, nessun prodotto -----
+    # ----- TASK: 6 termini, no gate, no prodotto -----
     reach = RewTerm(
         func=R.reach,
         weight=1.0,
@@ -1188,27 +1188,27 @@ class RewardsCfg:
  
  
 # ===========================================================================
-# CriticCfg — AGGIUNGI queste 2 righe dopo object_height
+# CriticCfg — add these 2 righe after object_height
 # ===========================================================================
 
 
  
 # ===========================================================================
-# RIMOSSI da RewardsCfg (NON servono piu')
+# RIMOSSI da RewardsCfg (NOT servono more)
 # ===========================================================================
 # transport  — sostituito da place
-# slip       — rimossa, la fisica e' il gate del lift
+# slip       — rimossa, la fisica and il gate del lift
 # lateral_vel — rimossa, lean copre la stabilita'
  
 
 # =============================================================================
-# TERMINAZIONI — nessuna terminazione sul successo
+# TERMINAZIONI — no terminazione on the success
 # =============================================================================
 @configclass
 class TerminationsCfg:
     time_out = DoneTerm(func=pickplace_mdp.time_out, time_out=True)
-    # "neutral", NON "bad": con gamma=0.995 una sigma=5 si amplifica a ~-1000
-    # nello spazio dei valori e rende ottimale non toccare l'oggetto.
+    # "neutral", NOT "bad": con gamma=0.995 una sigma=5 si amplifica a ~-1000
+    # nello spazio dei values e rende ottimale NOT toccare l'object.
     object_dropping = DoneTerm(
         func=pickplace_mdp.root_height_below_minimum,
         params={
@@ -1220,7 +1220,7 @@ class TerminationsCfg:
 
 
 # =============================================================================
-# EVENTI — l'ordine di dichiarazione e' l'ordine di esecuzione
+# EVENTI — l'ordine di dichiarazione and l'ordine di esecuzione
 # =============================================================================
 @configclass
 class EventCfg:
@@ -1284,7 +1284,7 @@ class EventCfg:
         },
     )
 
-    # ULTIMO: sovrascrive braccio/mano/oggetto per le modalita' 1 e 2
+    # ULTIMO: sovrascrive arm/hand/object per le modalita' 1 e 2
     """rsi_seed = EventTerm(
         func=rsi_seed, mode="reset", params={"jitter_arm": 0.03, "jitter_obj": 0.005}
     )"""
@@ -1308,7 +1308,7 @@ class PickPlaceG1InspireEnvCfg(ManagerBasedRLEnvCfg):
     curriculum = None
 
     def __post_init__(self):
-        # 50 Hz di controllo, 400 step/episodio. Con gamma=0.995 l'orizzonte
+        # 50 Hz di controllo, 400 step/episode. Con gamma=0.995 l'orizzonte
         # efficace (200 step = 4 s) copre reach->grasp->lift->transport->release.
         self.decimation = 2
         self.episode_length_s = 8.0
@@ -1321,7 +1321,7 @@ class PickPlaceG1InspireEnvCfg(ManagerBasedRLEnvCfg):
         self.scene.robot.spawn.articulation_props.solver_position_iteration_count = 16
         self.scene.robot.spawn.articulation_props.solver_velocity_iteration_count = 4
         # La gravita' DEVE essere attiva: il teacher deve imparare a sostenere
-        # il peso di braccio + carico, altrimenti la policy non e' trasferibile.
+        # il peso di arm + carico, altrimenti la policy NOT and trasferibile.
         self.scene.robot.spawn.rigid_props.disable_gravity = False
         self.scene.robot.spawn.rigid_props.retain_accelerations = True
 
@@ -1337,8 +1337,8 @@ class PickPlaceG1InspireEnvCfg(ManagerBasedRLEnvCfg):
         self.scene.robot.actuators["hands"].stiffness = HAND_STIFFNESS
         self.scene.robot.actuators["hands"].damping = HAND_DAMPING
         self.scene.robot.actuators["hands"].armature = 0.01
-        # effort_limit_sim, NON effort_limit: per attuatori impliciti il secondo
-        # solleva ValueError. Questa e' la leva per la forza di presa, non Kp.
+        # effort_limit_sim, NOT effort_limit: per attuatori impliciti il secondo
+        # raises ValueError. This is the grasp-force control, not Kp.
         self.scene.robot.actuators["hands"].effort_limit_sim = {
             "L_index_proximal_joint": 0.4,
             "L_index_intermediate_joint": 0.4,
@@ -1349,7 +1349,7 @@ class PickPlaceG1InspireEnvCfg(ManagerBasedRLEnvCfg):
             "L_pinky_proximal_joint": 0.4,
             "L_pinky_intermediate_joint": 0.4,
             "L_thumb_proximal_pitch_joint": 0.5,
-            # ora attuato sotto carico: prende reazione dalla parete e senza
+            # ora attuato below carico: prende reazione from the parete e without
             # margine verrebbe back-drivato
             "L_thumb_proximal_yaw_joint": 0.6,
             "L_thumb_intermediate_joint": 0.5,

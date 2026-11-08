@@ -2,113 +2,113 @@
 train_act_resnet18_pipeline.py — ACT + ResNet18 (stock LeRobot) su dataset G1
 pick&place. Estende train_act_resnet18_optuna.py con:
 
-  - EMA (solo nel retrain finale, non nei trial Optuna — vedi ema.py)
-  - Augmentation immagine on/off (act_offline_metrics.build_image_augmentation)
+  - EMA (only in the retrain finale, NOT nei trial Optuna — vedi ema.py)
+  - Augmentation image on/off (act_offline_metrics.build_image_augmentation)
   - AMP bf16 nativo A100 (autocast su forward+loss, niente GradScaler: bf16
-    non ha bisogno di loss scaling come fp16 — range dinamico uguale a fp32)
-  - Logging immagini + istogramma embedding (SOLO nel retrain finale, per
+    NOT ha bisogno di loss scaling come fp16 — range dinamico uguale a fp32)
+  - Logging immagini + istogramma embedding (only in the retrain finale, per
     restare dentro il budget W&B 3.7/5GB — zero upload di checkpoint/artifact,
-    invariato rispetto allo script originale)
+    unchanged rispetto allo script originale)
   - Early stopping spostato da val_loss grezza a val/reg/nrmse_mean (vedi
-    motivazione nel messaggio che accompagna questo file)
+    motivazione in the messaggio che accompagna this file)
   - persistent_workers + prefetch_factor sui DataLoader
-  - joint_limit_diagnostic disponibile ma disattivato (ARM_STATE_SLICE da
+  - joint_limit_diagnostic available ma disattivato (ARM_STATE_SLICE da
     compilare in act_offline_metrics.py)
-  - torch.compile: NON abilitato di default (vedi flag COMPILE_FINAL_MODEL)
+  - torch.compile: NOT abilitato di default (vedi flag COMPILE_FINAL_MODEL)
 
-UN SOLO ENTRYPOINT (`main()`): Optuna sweep -> retrain del best trial. Stessa
-sequenza dello script originale, non un file separato per ciascuna fase —
-coerente con la richiesta di un solo file che lancia l'intera pipeline.
+UN only ENTRYPOINT (`main()`): Optuna sweep -> retrain del best trial. Stessa
+sequenza of the script originale, NOT un file separato per ciascuna fase —
+coerente with the richiesta di un only file che lancia l'intera pipeline.
 
-Esperimento STANDALONE (non Tier2 vincolato a Tier1 DINOv3) — Optuna pieno
-sin da subito. Success rate qui e' solo diagnostico, NON e' il confronto di
-tesi con DAgger+BC (backbone diverso, regime diverso, nessuna ablation).
+Esperimento STANDALONE (NOT Tier2 vincolato a Tier1 DINOv3) — Optuna pieno
+sin da subito. Success rate here and only diagnostico, NOT and il confronto di
+tesi con DAgger+BC (backbone diverso, regime diverso, no ablation).
 
-FILE DA COPIARE IN /workspace PRIMA DI LANCIARE (puro PyTorch, zero dip. Isaac):
-    backbone.py               -> backbone_health() (gia' presente)
-    metrics.py                -> regression_metrics, capture_preclip_norm (gia' presente)
-    misc.py                   -> set_seed, make_logger (gia' presente)
-    safety.py                 -> ArmSafetyClamp, ARM_JOINT_ORDER (gia' presente, ora riusato
-                                  anche qui per il diagnostic opzionale)
-    ema.py                    -> NUOVO, questo pacchetto
-    act_offline_metrics.py    -> NUOVO, questo pacchetto
+FILE DA COPIARE IN /workspace previously DI LANCIARE (puro PyTorch, zero dip. Isaac):
+    backbone.py               -> backbone_health() (already presente)
+    metrics.py                -> regression_metrics, capture_preclip_norm (already presente)
+    misc.py                   -> set_seed, make_logger (already presente)
+    safety.py                 -> ArmSafetyClamp, ARM_JOINT_ORDER (already presente, ora riusato
+                                  also here for the diagnostic optional)
+    ema.py                    -> new, this pacchetto
+    act_offline_metrics.py    -> new, this pacchetto
 
-DA VERIFICARE PRIMA DEL LANCIO (una volta, a mano — ereditato dallo script
-originale, invariato):
+TO VERIFY previously BEFORE LAUNCH (una volta, a hand — inherited from the script
+originale, unchanged):
   1. Import path esatti (`examples/tutorial/act/act_training_example.py`).
   2. `policy.forward(batch)` -> `(loss, loss_dict)`, stampa `loss_dict.keys()`.
-  3. Nome del backbone stock: `policy.model.backbone` (per DINOv3 sara'
-     `image_backbone` — vedi nota nel file DINOv3 quando arriverai li').
+  3. name del backbone stock: `policy.model.backbone` (per DINOv3 sara'
+     `image_backbone` — vedi Note in the file DINOv3 when arriverai li').
   4. Normalizzazione MEAN_STD via `make_pre_post_processors`.
 
-DA CONFERMARE SUL TUO DATASET:
+DA CONFERMARE on the TUO DATASET:
   - `dataset_metadata.total_episodes` == 500
   - shape/dtype: `observation.image`, `observation.state` (36), `action` (9).
 
-DA COMPILARE PRIMA DI ATTIVARE IL DIAGNOSTIC LIMITI GIUNTO (opzionale):
-  - `act_offline_metrics.ARM_STATE_SLICE` — slice dei 7 giunti braccio dentro
-    `observation.state` (36-dim). Lasciato a None: la metrica resta assente
-    dai log finche' non lo confermi, nessun numero silenziosamente sbagliato.
+TO COMPLETE previously to enable IL DIAGNOSTIC joint limits (optional):
+  - `act_offline_metrics.ARM_STATE_SLICE` — slice dei 7 giunti arm dentro
+    `observation.state` (36-dim). Lasciato a None: la metrica remains assente
+    dai log finche' do not confermi, no numero silenziosamente sbagliato.
 
 ============================================================================
-PATCH STABILITA' (questa versione, rispetto a quella in produzione che ha
-prodotto il kill a step ~6000 e ~5270 sullo stesso run "senza RSI"):
+PATCH STABILITA' (this versione, rispetto a quella in produzione che ha
+prodotto il kill a step ~6000 e ~5270 sullo stesso run "without RSI"):
 
   1. DATASET_ROOT/DATASET_REPO_ID/OUTPUT_DIR -> dataset dr_norsi (500 episodi,
-     DR attiva, rsi_seed rimosso). Cartella OUTPUT_DIR NUOVA e dedicata:
-     con la stessa di prima, optuna.create_study(load_if_exists=True)
-     avrebbe caricato uno study con trial valutati su dataset precedenti.
+     DR enabled, rsi_seed removed). The new OUTPUT_DIR directory is dedicated:
+     with the stessa di previously, optuna.create_study(load_if_exists=True)
+     avrebbe loaded uno study con trial valutati su dataset precedenti.
 
-  2. MAX_GRAD_NORM: 10.0 -> 1.0. La soglia 10.0 non ha impedito l'esplosione
-     (il coefficiente di clip min(1, 10/norma) diventa gia' minuscolo quando
-     la norma e' 1e11+, ma il danno alla direzione del gradiente e'
-     probabilmente gia' fatto prima che la norma diventi cosi' estrema).
-     Soglia piu' stretta, in linea con le ricette standard per transformer.
+  2. MAX_GRAD_NORM: 10.0 -> 1.0. La soglia 10.0 NOT ha impedito l'esplosione
+     (il coefficiente di clip min(1, 10/norma) diventa already minuscolo when
+     la norma and 1e11+, ma il danno alla direzione del gradiente and
+     probabilmente already fatto previously che la norma diventi cosi' estrema).
+     Soglia more stretta, in linea con le ricette standard per transformer.
 
-  3. optimizer_lr sweep range: [1e-5, 1e-3] -> [1e-5, 6e-4]. Causa piu'
+  3. optimizer_lr sweep range: [1e-5, 1e-3] -> [1e-5, 6e-4]. Causa more
      diretta e verificabile dell'incidente storico: il run che ha esploso a
-     step ~5270/6000 aveva lr iniziale = 1e-3 esatto (back-calcolato dallo
-     scheduler coseno sui valori di opt/lr nel log) — cioe' il vecchio tetto
-     del search space, non trial#14. Con 6e-4 quel valore e' strutturalmente
-     irraggiungibile da un nuovo sweep.
+     step ~5270/6000 aveva lr initial = 1e-3 esatto (back-calcolato from the
+     scheduler coseno sui values di opt/lr in the log) — that is il old ceiling
+     del search space, NOT trial#14. Con 6e-4 quel value and strutturalmente
+     unreachable da un new sweep.
 
-  4. KILL CRITERION MANCANTE, ora aggiunto: prima di questa patch il loop
-     controllava SOLO `math.isfinite(loss)` — ma la loss puo' restare finita
-     per centinaia di step mentre il gradiente pre-clip diverge a inf (il
-     clip stesso non lo previene, arriva DOPO che il calcolo e' gia' esploso:
-     scala per min(1, tau/inf)=0, azzera l'update ma non impedisce che sia
-     gia' successo). Aggiunto un check esplicito su pre_clip_norm non finito,
+  4. KILL CRITERION missing, ora Added: previously di this patch il loop
+     controllava only `math.isfinite(loss)` — ma la loss puo' restare finita
+     per centinaia di step while il gradiente pre-clip diverge a inf (il
+     clip stesso do not previene, arriva after che il calcolo and already esploso:
+     scala per min(1, tau/inf)=0, azzera l'update ma NOT impedisce che sia
+     already success). Added un explicit check su pre_clip_norm NOT-finite,
      con kill immediato + alert — sintomo tipico di instabilita' del ramo
-     KLD/VAE (kl_weight alto + logvar che diverge, verificato: modeling_act.py
-     stock NON clampa log_sigma_x2_hat) o LR troppo alta.
+     KLD/VAE (kl_weight alto + logvar che diverge, verified: modeling_act.py
+     stock NOT clampa log_sigma_x2_hat) o LR troppo alta.
 
-  5. Stampa terminale: rimosso il filtro "loss_components" (ora l1_loss/
-     kld_loss visibili ad ogni print, non solo su W&B) e slice allargata da
+  5. Stampa terminale: removed il filtro "loss_components" (ora l1_loss/
+     kld_loss visibili ad ogni print, NOT only su W&B) e slice allargata da
      [:8] a [:24] — coi campi extra di act_grad_norms() (ogni METRICS_INTERVAL)
      i primi 8 tagliavano via proprio le norme per-componente
-     (decoder/vae_encoder/action_head) utili a isolare la fonte reale di
+     (decoder/vae_encoder/action_head) utili a isolare la fonte real di
      un'esplosione.
 
-  6. main(): salta lo sweep se lo study ha gia' >= N_TRIALS completati
-     (rilevante solo in caso di resume dopo un'interruzione parziale).
+  6. main(): salta lo sweep se lo study ha already >= N_TRIALS completati
+     (rilevante only in caso di resume after un'interruzione parziale).
 
-  7. checkpoint_final: salvati esplicitamente anche preprocessor/postprocessor
-     (pattern LeRobot ufficiale, non inclusi da policy.save_pretrained()) —
-     serve al bridge di eval Isaac Lab (act_server.py) che li carica dalla
+  7. checkpoint_final: saved explicitly also preprocessor/postprocessor
+     (pattern LeRobot ufficiale, NOT inclusi da policy.save_pretrained()) —
+     serve al bridge di eval Isaac Lab (act_server.py) che li load from the
      stessa cartella del checkpoint.
 
   8. multiprocessing_context: 'forkserver' (provato per evitare il re-import
      ad ogni trial) -> tornato a 'spawn'. Il forkserver condiviso per l'intero
      processo ha causato un crash ("pickle data was truncated") al confine
-     fra un trial e il successivo — persistent_workers=True tiene vivi i
-     worker del trial N mentre il forkserver serve gia' le richieste di fork
-     del trial N+1, race non risolta. 'spawn' paga il re-import per trial ma
-     non condivide un server fra trial.
+     fra un trial and the successivo — persistent_workers=True tiene vivi i
+     worker del trial N while il forkserver serve already le richieste di fork
+     del trial N+1, race NOT risolta. 'spawn' paga il re-import per trial ma
+     NOT condivide un server fra trial.
 
-NON toccato in questa patch (fuori scope, solo bug cosmetico non di
+NOT toccato in this patch (fuori scope, only bug cosmetico NOT di
 stabilita'): il logging immagini in IMAGE_LOG_INTERVAL usa il tensore
-GIA' preprocessato (normalizzato) invece del raw [0,1] — produce immagini
-"lavate" su W&B ma non tocca training/loss/gradiente. Se vuoi lo risolviamo
+already preprocessato (normalizzato) instead del raw [0,1] — produce immagini
+"lavate" su W&B ma NOT tocca training/loss/gradiente. Se vuoi lo risolviamo
 a parte.
 ============================================================================
 """
@@ -132,9 +132,9 @@ from lerobot.datasets.dataset_metadata import LeRobotDatasetMetadata
 try:
     from lerobot.datasets.feature_utils import dataset_to_policy_features
 except ImportError:
-    # Non presente in questa versione/build di lerobot (spostata o rinominata
+    # not present in this versione/build di lerobot (moved or renamed
     # fra release) — fallback locale, vedi act_offline_metrics.py sezione H.
-    # Stampa un avviso una tantum cosi' non passa inosservato.
+    # Stampa un avviso once so it is not overlooked.
     print("[import][WARN] lerobot.datasets.feature_utils.dataset_to_policy_features non trovata — "
           "uso il fallback locale act_offline_metrics.dataset_to_policy_features_fallback. "
           "Verifica comunque dove si trova nella tua versione (grep -rn 'def dataset_to_policy_features' "
@@ -165,18 +165,18 @@ from act_offline_metrics import (
 # ============================================================================
 # CONFIG GENERALE
 # ============================================================================
-# Dataset "dr_norsi": 500 episodi, DR attiva, rsi_seed rimosso. Convertito da
+# Dataset "dr_norsi": 500 episodi, DR enabled, rsi_seed removed. Convertito da
 # npz_to_lerobot_v3.py in /workspace/lerobot_v3/g1_pickplace_teacher_rollouts_dr_norsi
 # (2 file video: file-000.mp4, file-001.mp4 — schema v3.0 file-based).
 DATASET_ROOT = "/workspace/lerobot_v3/g1_pickplace_teacher_rollouts_dr_norsi"
 DATASET_REPO_ID = "local/g1_pickplace_teacher_rollouts_dr_norsi"
 TASK_DESCRIPTION = "pick the object from the desk and place it in the container"
 
-# Cartella NUOVA, dedicata a questo dataset — deliberato, non un dettaglio:
-# con la stessa OUTPUT_DIR di prima, optuna.create_study(load_if_exists=True)
-# caricherebbe lo study con i trial gia' valutati sui dataset precedenti
+# NEW directory, dedicated to this dataset — intentional, not incidental:
+# with the stessa OUTPUT_DIR di previously, optuna.create_study(load_if_exists=True)
+# caricherebbe lo study con i trial already valutati sui dataset precedenti
 # (con/senza DR, con RSI) — mescolando risultati non comparabili nello stesso
-# study, o peggio non rilanciando nuovi trial se N_TRIALS sembra gia' coperto.
+# study, o peggio NOT relaunching new trials se N_TRIALS appears already covered.
 #OUTPUT_DIR = Path("/workspace/runs/act_resnet18_pipeline_dr_norsi")
 #OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 #OUTPUT_DIR = Path("/workspace/runs/act_resnet18_pipeline_dr_norsi_fixedlr")
@@ -189,7 +189,7 @@ EPISODE_LEN = 400
 CUT = EPISODE_LEN - N_CUT  # 250
 
 #FREEZE_BACKBONE = False  # ResNet18 allenato end-to-end (standard ACT) — asimmetria
-                          # attesa/dichiarata rispetto a DINOv3 frozen, non un bug
+                          # attesa/dichiarata rispetto a DINOv3 frozen, NOT un bug
 FREEZE_BACKBONE = True  # ResNet18 frozen (per confronto con DINOv3 frozen)
 
 ACTION_NAMES = (
@@ -198,31 +198,31 @@ ACTION_NAMES = (
 )
 
 DIVERGENCE_THRESHOLD = 0.5
-# Abbassato da 10.0: osservato NON prevenire l'esplosione del gradiente in
+# Abbassato da 10.0: osservato NOT prevenire l'esplosione del gradiente in
 # due run separati (kill a step ~6000 e ~5270) — con soglia 10.0 il
-# coefficiente di clip (min(1, 10/norma)) diventa gia' minuscolo quando la
-# norma e' nell'ordine di 1e11+, ma il danno alla direzione del gradiente e'
-# probabilmente gia' fatto un po' prima che la norma diventi cosi' estrema.
-# Una soglia piu' stretta, in linea con le ricette standard per transformer
+# coefficiente di clip (min(1, 10/norma)) diventa already minuscolo when la
+# norma and nell'ordine of 1e11+, ma il danno alla direzione del gradiente and
+# probabilmente already fatto un po' previously che la norma diventi cosi' estrema.
+# Una soglia more stretta, in linea con le ricette standard per transformer
 # (0.5-2.0, non 10), dovrebbe intervenire prima che l'esplosione si inneschi.
 MAX_GRAD_NORM = 1.0
 EARLY_STOP_PATIENCE_EVALS = 5
 
-# 0.11 (non 0.10): matcha ESATTAMENTE launch_stockA.py — ceil(450*0.11)=50
-# -> train=400/val=50/test=50 (80%/10%/10%), stessi ID episodio di stockA.
+# 0.11 (NOT 0.10): matcha ESATTAMENTE launch_stockA.py — ceil(450*0.11)=50
+# -> train=400/val=50/test=50 (80%/10%/10%), stessi ID episode di stockA.
 VAL_EPISODE_FRACTION = 0.11
 SEED = 42
 
 # SWEEP_STEPS dimezzato (8000->4000): mantiene la STESSA esposizione a
 # campioni per trial (8000*64 == 4000*128) ora che BATCH_SIZE raddoppia —
-# altrimenti ogni trial costerebbe 2x senza motivo, per un segnale-proxy che
-# non deve essere preciso quanto il retrain finale.
+# altrimenti ogni trial would require 2x without motivo, per un segnale-proxy che
+# NOT deve essere preciso quanto il retrain finale.
 SWEEP_STEPS = 4_000
 SWEEP_EVAL_EVERY = 500
-# FINAL_STEPS invariato a 40_000: con BATCH_SIZE=128 da' 40_000*128=5.12M
-# campioni visti, IDENTICO a stockA (80_000*64=5.12M). Prima (batch=64,
-# stesso 40_000) era la META' dell'esposizione di stockA — gap reale del tuo
-# script originale, risolto come effetto collaterale di questo bump di batch.
+# FINAL_STEPS unchanged a 40_000: con BATCH_SIZE=128 da' 40_000*128=5.12M
+# campioni visti, IDENTICO a stockA (80_000*64=5.12M). previously (batch=64,
+# stesso 40_000) era la META' dell'esposizione di stockA — gap real del tuo
+# script originale, risolto come effetto collaterale di this bump di batch.
 #FINAL_STEPS = 40_000
 FINAL_STEPS = 15_000
 FINAL_EVAL_EVERY = 1_000
@@ -230,38 +230,38 @@ METRICS_INTERVAL = 500
 HIST_INTERVAL_MULT = 5
 PRINT_INTERVAL = 100
 CHECKPOINT_INTERVAL = 2000
-IMAGE_LOG_INTERVAL = 5_000   # solo nel retrain finale (vedi log_extras sotto)
+IMAGE_LOG_INTERVAL = 5_000   # only in the retrain finale (vedi log_extras below)
 
 BATCH_SIZE = 128   # da 64: A100 80GB con AMP bf16 regge comodamente. Sali a
-                    # 256 SOLO dopo aver verificato memoria libera reale (vedi
-                    # nota sui 45GB "fantasma" — nvidia-smi sull'HOST, non nel
-                    # container). A 256 servirebbe ANCHE dimezzare di nuovo
+                    # 256 only after aver verified memoria libera real (vedi
+                    # Note sui 45GB "fantasma" — nvidia-smi sull'HOST, NOT in the
+                    # container). A 256 servirebbe also dimezzare di new
                     # FINAL_STEPS (20_000) e SWEEP_STEPS (2_000) per restare
-                    # alla stessa esposizione-campioni, stessa logica sopra.
+                    # alla stessa esposizione-campioni, stessa logica above.
 GRAD_ACCUM_STEPS = 1
 N_TRIALS = 15
 
 # Dimezzato (500->250): "linear scaling rule" (Goyal et al. 2017) — il warmup
-# si misura in CAMPIONI visti, non in step; raddoppiando il batch, dimezzare
+# si measures in CAMPIONI visti, NOT in step; raddoppiando il batch, dimezzare
 # gli step di warmup mantiene lo stesso numero di campioni di warmup
 # (500*64 == 250*128).
 WARMUP_STEPS = 250
 MIN_LR_RATIO = 0.05
 
 NUM_WORKERS = 4   # da 8: 96 thread logici disponibili (2 socket x 24 core x
-                    # 2 thread), margine ampio anche con l'augmentation attiva.
+                    # 2 thread), margine ampio also con l'augmentation attiva.
 
-# --- nuovi flag rispetto allo script originale ------------------------------
+# --- new flag rispetto allo script originale ------------------------------
 USE_AMP = True                 # bf16 autocast, nativo su A100 — niente GradScaler
 AMP_DTYPE = torch.bfloat16
-USE_AUGMENTATION = True         # toggle "augmentation on/off" della riga bonus
-USE_EMA_FINAL_ONLY = True       # EMA solo nel retrain finale, mai nei trial Optuna
+USE_AUGMENTATION = True         # toggle "augmentation on/off" of the riga bonus
+USE_EMA_FINAL_ONLY = True       # EMA only in the retrain finale, mai nei trial Optuna
 EMA_DECAY = 0.999
-EARLY_STOP_METRIC = "val/reg/nrmse_mean"   # invece di val_loss grezza — vedi nota in testa
+EARLY_STOP_METRIC = "val/reg/nrmse_mean"   # instead of val_loss grezza — vedi Note in testa
 COMPILE_FINAL_MODEL = False     # torch.compile SPENTO di default (vedi motivazione in testa)
 PREFETCH_FACTOR = 4
 
-# Per rilanciare senza optuna se non serve più
+# Per rilanciare without optuna se NOT serve more
 #SKIP_SWEEP = True  # nuovo flag, in cima al file coi altri
 SKIP_SWEEP = False
 
@@ -270,21 +270,21 @@ class KillCriteriaTriggered(Exception):
 
 
 def _seed_worker(worker_id: int) -> None:
-    """Da passare a `DataLoader(worker_init_fn=...)`. Senza questo, ogni
-    worker process (num_workers>0) ha un proprio stato random/numpy NON
+    """Da passare a `DataLoader(worker_init_fn=...)`. without this, ogni
+    worker process (num_workers>0) ha un proprio stato random/numpy NOT
     derivato deterministicamente dal seed del processo principale — gap
-    reale di riproducibilita' (rilevante qui perche' l'augmentation
-    torchvision usa random/numpy dentro i worker). `set_seed()` da solo, nel
-    processo principale, non lo copre: i worker sono processi separati
+    real di riproducibilita' (rilevante here because' l'augmentation
+    torchvision usa random/numpy dentro i worker). `set_seed()` da only, in the
+    processo principale, do not copre: i worker sono processi separati
     (fork/spawn) con stato RNG proprio."""
     worker_seed = torch.initial_seed() % 2 ** 32
     np.random.seed(worker_seed)
     random.seed(worker_seed)
 
 def _make_generator(seed: int) -> torch.Generator:
-    """Generator dedicato per lo shuffling del DataLoader — rende anche
-    l'ORDINE di shuffling riproducibile (torch.manual_seed globale da solo
-    non basta se il DataLoader usa un RNG interno non legato ad esso in tutte
+    """Generator dedicato per lo shuffling del DataLoader — rende also
+    l'ORDINE di shuffling riproducibile (torch.manual_seed globale da only
+    NOT basta se il DataLoader usa un RNG interno NOT legato ad esso in all
     le versioni/config)."""
     g = torch.Generator()
     g.manual_seed(seed)
@@ -306,17 +306,17 @@ def wandb_alert(wandb_run, title: str, text: str, level: str = "WARN") -> None:
 
 
 def send_pipeline_alert(title: str, text: str, level: str = "WARN") -> None:
-    """Crea un run W&B DEDICATO e a vita breve solo per QUESTO alert, poi lo
-    chiude subito — MAI un run tenuto aperto per tutta la durata dello sweep.
+    """Crea un run W&B DEDICATO e a vita breve only per this alert, poi lo
+    chiude subito — MAI un run tenuto aperto per tutta la durata of the sweep.
 
-    Motivo (bug reale osservato): wandb.init() e' globale per processo. Un
+    Motivo (bug real osservato): wandb.init() and globale per processo. Un
     run "orchestratore" tenuto aperto per l'intero sweep entra in collisione
-    con ogni wandb.init() dei logger per-trial (ognuno lo "riusa" invece di
-    crearne uno nuovo, comportamento di default con reinit='default') — e la
+    con ogni wandb.init() dei logger per-trial (ognuno lo "riusa" instead of
+    crearne uno new, comportamento di default con reinit='default') — and the
     finally: logger.close() del PRIMO trial chiude quel run condiviso,
-    troncando l'orchestratore prima che possa ricevere qualunque alert
-    successivo. reinit='create_new' qui evita la collisione, a costo di un
-    run W&B in piu' per ogni alert (trascurabile)."""
+    troncando l'orchestratore previously che possa ricevere qualunque alert
+    successivo. reinit='create_new' here evita la collisione, a costo di un
+    run W&B in more per ogni alert (trascurabile)."""
     try:
         import wandb
         #run = wandb.init(project="g1-act-resnet18-dr-norsi", name="pipeline_alert",
@@ -325,7 +325,7 @@ def send_pipeline_alert(title: str, text: str, level: str = "WARN") -> None:
                   job_type="orchestrator", reinit="create_new")
         wandb_alert(run, title, text, level)
         run.finish()
-    except Exception as e:  # noqa: BLE001 — un alert fallito non deve mai bloccare la pipeline
+    except Exception as e:  # noqa: BLE001 — un alert fallito NOT deve mai bloccare la pipeline
         print(f"[pipeline_alert][WARN] invio alert W&B fallito ({e}) — proseguo comunque.")
 
 
@@ -335,18 +335,18 @@ def send_pipeline_alert(title: str, text: str, level: str = "WARN") -> None:
 def build_train_val_subsets(dataset: LeRobotDataset, seed: int = SEED):
     """train/val — STESSA procedura deterministica di launch_stockA.py (stesso
     seed=42, stessa sequenza: shuffle intero -> primi 50 = test -> shuffle del
-    resto -> coda = val). I 50 episodi di test sono ESCLUSI qui, non
-    restituiti: sono IDENTICI a quelli mai visti da stockA, e questo script
-    non li deve toccare in alcun modo (niente training, niente validazione,
+    resto -> coda = val). I 50 episodi di test sono ESCLUSI here, NOT
+    restituiti: sono IDENTICI a quelli mai visti da stockA, e this script
+    do not deve toccare in alcun modo (niente training, niente validazione,
     niente early-stop) — il confronto finale ACT-ResNet18/DINOv3/DAgger+BC
-    deve girare sullo STESSO test set per tutti, altrimenti i numeri non sono
-    comparabili fra loro. Il test va valutato SOLO in uno script di eval
-    separato, mai qui."""
+    deve girare sullo STESSO test set per all, altrimenti i numeri NOT sono
+    comparabili fra loro. Il test va valutato only in uno script di eval
+    separato, mai here."""
     n_episodes = dataset.meta.total_episodes
     r = random.Random(seed)
     ids = list(range(n_episodes))
     r.shuffle(ids)
-    test_ids = set(ids[:50])          # IDENTICI a launch_stockA.py — solo esclusi
+    test_ids = set(ids[:50])          # IDENTICI a launch_stockA.py — only esclusi
     train_val_ids = ids[50:]
     r.shuffle(train_val_ids)          # stessa seconda shuffle di launch_stockA.py
 
@@ -354,13 +354,13 @@ def build_train_val_subsets(dataset: LeRobotDataset, seed: int = SEED):
     val_episodes = set(train_val_ids[-n_val:])   # "coda" — stesso criterio di eval_split lerobot-train
     train_episodes = set(train_val_ids[:-n_val])
 
-    # Filtro CUT: invece di leggere dataset.hf_dataset["frame_index"] grezzo
+    # Filtro CUT: instead of leggere dataset.hf_dataset["frame_index"] grezzo
     # (semantica NON verificata), uso dataset.meta.episodes["dataset_from_index"]
-    # per calcolare la posizione LOCALE di ogni riga dentro il proprio episodio.
-    # Attributo CONFERMATO dal sorgente reale di lerobot_train.py (quello usato
-    # per costruire EpisodeAwareSampler in stockA) — non piu' un'assunzione,
-    # corretto rispetto al tentativo precedente (dataset.episode_data_index,
-    # nome mai verificato).
+    # per calcolare la posizione LOCALE di ogni riga dentro il proprio episode.
+    # Attributo CONFERMATO dal sorgente real di lerobot_train.py (that used
+    # per costruire EpisodeAwareSampler in stockA) — NOT more un'assunzione,
+    # corrected rispetto al attempt precedente (dataset.episode_data_index,
+    # name mai verified).
     ep_from = dataset.meta.episodes["dataset_from_index"]
     ep_col = dataset.hf_dataset["episode_index"]
 
@@ -368,14 +368,14 @@ def build_train_val_subsets(dataset: LeRobotDataset, seed: int = SEED):
     for i, ep in enumerate(ep_col):
         ep = int(ep)
         start = int(ep_from[ep])
-        local_frame = i - start  # 0-based, posizione dentro l'episodio
+        local_frame = i - start  # 0-based, posizione dentro l'episode
         if local_frame >= CUT:
             continue
         if ep in train_episodes:
             train_idx.append(i)
         elif ep in val_episodes:
             val_idx.append(i)
-        # ep in test_ids -> scartato, mai usato in questo script
+        # ep in test_ids -> scartato, mai used in this script
 
     print(f"[dataset] episodi train={len(train_episodes)} val={len(val_episodes)} "
           f"test(esclusi, non usati qui)={len(test_ids)} "
@@ -427,9 +427,9 @@ def build_optimizer(policy: ACTPolicy, cfg: ACTConfig):
         params = [p for p in policy.parameters() if p.requires_grad]
         return torch.optim.AdamW(params, lr=cfg.optimizer_lr,
                                  weight_decay=cfg.optimizer_weight_decay)
-    # Costruzione ESPLICITA dei 2 gruppi — NON get_optim_params() che usa
-    # cfg.optimizer_lr (default ACT 1e-3) invece di trial_params passato via cfg.
-    # Bug confermato: checkpoint final_best_retrain aveva initial_lr=0.001 nel
+    # Costruzione ESPLICITA dei 2 gruppi — NOT get_optim_params() che usa
+    # cfg.optimizer_lr (default ACT 1e-3) instead of trial_params passato via cfg.
+    # Bug confermato: checkpoint final_best_retrain aveva initial_lr=0.001 in the
     # group main nonostante best_trial optimizer_lr=2.373e-4.
     backbone_ids = {id(p) for p in policy.model.backbone.parameters()}
     main_params = [p for p in policy.parameters()
@@ -446,12 +446,12 @@ def build_optimizer(policy: ACTPolicy, cfg: ACTConfig):
 
 def gpu_memory_preflight(train_ds, input_features, output_features, dataset_stats,
                           device: torch.device, out_path) -> None:
-    """Probe UNA TANTUM, prima dello sweep Optuna (non ad ogni trial): costruisce
-    una policy ACT reale con BATCH_SIZE corrente, fa UN forward+backward+
+    """Probe once, previously of the sweep Optuna (NOT ad ogni trial): costruisce
+    una policy ACT real con BATCH_SIZE corrente, fa UN forward+backward+
     optimizer.step() su un batch VERO preso da train_ds (niente shape
-    indovinate), misura la memoria di picco, poi libera tutto. Scrive un
-    report su disco + stdout. Mai deve bloccare il training reale — qualunque
-    eccezione qui e' catturata e loggata come warning."""
+    estimated), measures peak memory, then frees everything. Writes a
+    report su disco + stdout. Mai deve bloccare il training real — qualunque
+    eccezione here and catturata e loggata come warning."""
     if device.type != "cuda":
         print("[gpu_preflight] device non CUDA, salto.")
         return
@@ -486,7 +486,7 @@ def gpu_memory_preflight(train_ds, input_features, output_features, dataset_stat
         optimizer.step()
         peak = torch.cuda.max_memory_allocated(device)
         peak_reserved = torch.cuda.max_memory_reserved(device)
-    except Exception as e:  # noqa: BLE001 — probe diagnostico, non deve MAI bloccare il training vero
+    except Exception as e:  # noqa: BLE001 — probe diagnostico, NOT deve MAI bloccare il training vero
         ok, err = False, f"{type(e).__name__}: {e}"
     finally:
         del policy, optimizer
@@ -524,7 +524,7 @@ def gpu_memory_preflight(train_ds, input_features, output_features, dataset_stat
 
 
 # ============================================================================
-# Checkpoint / resume — solo su disco, MAI wandb.save/log_artifact
+# Checkpoint / resume — only su disco, MAI wandb.save/log_artifact
 # ============================================================================
 def save_checkpoint(path: Path, policy: ACTPolicy, optimizer, step: int, best_val: float,
                      ema: EMA | None = None):
@@ -601,15 +601,15 @@ class BackboneFeatureHook:
         return f.mean(dim=(-2, -1)) if f.dim() == 4 else f.flatten(1)
 
     def raw(self) -> torch.Tensor | None:
-        """Output grezzo del backbone PRIMA del pooling — (N,C,H,W) se conv.
-        Usato solo per il plot 'backbone attention', non per le metriche
-        scalari che restano su .pooled()."""
+        """Output grezzo del backbone previously del pooling — (N,C,H,W) se conv.
+        used only for the plot 'backbone attention', NOT per le metriche
+        scalari che restano on .pooled()."""
         return self._feat
 
 class LatentStatsHook:
     """Cattura mu/logvar da vae_encoder_latent_output_proj — CONFERMATO su
-    modeling_act.py reale (github lerobot): output (N, 2*latent_dim),
-    split [mu, logvar] in quest'ordine, nessuna inversione. Attivo solo
+    modeling_act.py real (github lerobot): output (N, 2*latent_dim),
+    split [mu, logvar] in quest'ordine, no inversione. Attivo only
     durante training (use_vae and self.training)."""
     def __init__(self, module: torch.nn.Module):
         self._out = None
@@ -652,18 +652,18 @@ def train_one_config(
     optuna_trial: optuna.Trial | None,
     device: torch.device,
     resume: bool = False,
-    is_final_run: bool = False,   # <-- nuovo: abilita EMA + image logging SOLO qui
+    is_final_run: bool = False,   # <-- new: abilita EMA + image logging only here
 ) -> float:
-    # Determinismo pieno (cudnn.deterministic=True) SOLO nel retrain finale:
-    # e' li' che serve il numero riproducibile per la tesi; nei trial Optuna
-    # costerebbe velocita' senza beneficio (si esplora, non si riporta il
-    # risultato). Stesso principio di EMA/image-logging: rigore massimo solo
-    # dove il numero conta.
+    # Determinismo pieno (cudnn.deterministic=True) only in the retrain finale:
+    # and li' che serve il numero riproducibile for the tesi; nei trial Optuna
+    # would require velocita' without beneficio (si esplora, NOT si riporta il
+    # result). Stesso principio di EMA/image-logging: rigore massimo only
+    # where il numero conta.
     set_seed(SEED, deterministic=is_final_run)
     if device.type == "cuda":
-        # Esplicito come in lerobot_train.py ufficiale (non era qui) — TF32
-        # per i matmul su Ampere+ (A100), guadagno di velocita' senza impatto
-        # pratico sulla qualita' per questo tipo di training.
+        # Esplicito come in lerobot_train.py ufficiale (NOT era here) — TF32
+        # per i matmul su Ampere+ (A100), guadagno di velocita' without impatto
+        # pratico on the qualita' per this tipo di training.
         torch.backends.cuda.matmul.allow_tf32 = True
 
     cfg = build_policy(trial_params, input_features, output_features)
@@ -675,8 +675,8 @@ def train_one_config(
     policy.to(device)
     if device.type == "cuda":
         # channels_last aiuta le conv del backbone ResNet18 su Tensor Core —
-        # nessun effetto sul resto della rete (transformer/MLP non ne beneficiano
-        # ma non ne soffrono).
+        # no effetto on the resto of the rete (transformer/MLP NOT ne beneficiano
+        # ma NOT ne soffrono).
         policy.model.backbone.to(memory_format=torch.channels_last)
 
     preprocessor, postprocessor = make_pre_post_processors(cfg, dataset_stats=dataset_stats)
@@ -690,9 +690,9 @@ def train_one_config(
     augment = build_image_augmentation(USE_AUGMENTATION)
 
     if COMPILE_FINAL_MODEL and is_final_run:
-        # DA VERIFICARE: policy.forward(batch: dict) con torch.compile — input
+        # TO VERIFY: policy.forward(batch: dict) con torch.compile — input
         # a dict + branch VAE stocastico possono rompere il tracing. Provare
-        # separatamente prima di fidarsi in una run lunga.
+        # separatamente previously di fidarsi in una run lunga.
         policy = torch.compile(policy)
 
     train_loader = DataLoader(
@@ -700,21 +700,21 @@ def train_one_config(
         num_workers=NUM_WORKERS, pin_memory=True, drop_last=True,
         persistent_workers=(NUM_WORKERS > 0), prefetch_factor=PREFETCH_FACTOR if NUM_WORKERS > 0 else None,
         worker_init_fn=_seed_worker, generator=_make_generator(SEED),
-        # 'spawn', non il default 'fork' su Linux: forkare DOPO policy.to(device)
+        # 'spawn', NOT il default 'fork' su Linux: forkare after policy.to(device)
         # (CUDA gia' inizializzato nel padre) + un decoder video (torchcodec/
-        # ffmpeg) non fork-safe e' la causa piu' probabile del "decodeAVFrame:
-        # Invalid data" osservato — root cause, non solo il retry/skip sopra
+        # ffmpeg) NOT fork-safe and the cause more probabile del "decodeAVFrame:
+        # Invalid data" osservato — root cause, NOT only il retry/skip above
         # (che resta come rete di sicurezza per altri transitori, es. I/O).
-        # NOTA: 'forkserver' era stato provato al posto di 'spawn' per evitare
+        # Note: 'forkserver' era stato provato al posto of 'spawn' per evitare
         # il re-import completo (torch/lerobot/optuna) ad ogni DataLoader
         # creato (15 trial + retrain) — ma ha causato un crash del processo
         # forkserver condiviso ("pickle data was truncated") esattamente al
-        # confine fra un trial e il successivo, con persistent_workers=True
-        # che tiene vivi i worker del trial precedente mentre il forkserver
+        # confine fra un trial and the successivo, con persistent_workers=True
+        # che tiene vivi i worker del trial precedente while il forkserver
         # (UNICO per l'intero processo Python, non uno per DataLoader) prova
         # a servire le nuove richieste di fork del trial successivo — race
-        # non risolta, non vale il rischio su uno sweep di ore. 'spawn' paga
-        # il re-import ma e' maturo e non condivide un server fra trial.
+        # NOT risolta, NOT vale il rischio su uno sweep di ore. 'spawn' paga
+        # il re-import ma and maturo e NOT condivide un server fra trial.
         multiprocessing_context="spawn" if NUM_WORKERS > 0 else None,
     )
     val_loader = DataLoader(
@@ -777,12 +777,12 @@ def train_one_config(
                 continue
             except RuntimeError as e:
                 # Frame/video corrotto (es. torchcodec "Invalid data found
-                # when processing input") — difetto nel dataset, non nel
-                # training. Non deve far fallire l'intero trial: si scarta
-                # il batch e si riprova con il successivo (quasi certamente
-                # un indice diverso, dato lo shuffle). Se il problema e'
+                # when processing input") — difetto in the dataset, NOT in the
+                # training. NOT deve far fallire l'intero trial: si scarta
+                # il batch e si riprova with the successivo (quasi certamente
+                # un indice diverso, dato lo shuffle). Se il problema and
                 # sistematico (stesso file sempre), scan_corrupted_videos.py
-                # trova l'episodio colpevole invece di continuare a
+                # trova l'episode colpevole instead of continuare a
                 # "inciampare" alla cieca ad ogni run.
                 print(f"[dataloader][WARN] decode fallito (tentativo {attempt + 1}/{max_retries}): "
                       f"{e} — salto il batch, provo il successivo.")
@@ -792,8 +792,8 @@ def train_one_config(
                                 f"probabile problema sistematico (non un frame isolato), non riprovo oltre.")
         b = {k: (v.to(device, non_blocking=True) if torch.is_tensor(v) else v) for k, v in b.items()}
         if augment is not None and "observation.image" in b:
-            # Applicata PRIMA del preprocessor (pixel grezzi in [0,1]) — vedi
-            # nota in act_offline_metrics.build_image_augmentation.
+            # Applicata previously del preprocessor (pixel grezzi in [0,1]) — vedi
+            # Note in act_offline_metrics.build_image_augmentation.
             b["observation.image"] = augment(b["observation.image"])
         return preprocessor(b)
 
@@ -816,19 +816,19 @@ def train_one_config(
                       f"[{run_name}] step {step}: loss={loss} — run interrotto.", level="ERROR")
                 raise KillCriteriaTriggered(f"loss non finita a step {step}: {loss}")
 
-            # --- KILL CRITERION AGGIUNTO: gradiente pre-clip non finito -----
+            # --- KILL CRITERION Added: gradiente pre-clip NOT-finite -----
             # Gap trovato in produzione: la loss puo' restare finita per
-            # centinaia di step mentre il gradiente (pre-clip) diverge a inf
-            # — il clip_grad_norm_ arriva DOPO che il calcolo e' gia' esploso
+            # centinaia di step while il gradiente (pre-clip) diverge a inf
+            # — il clip_grad_norm_ arriva after che il calcolo and already esploso
             # (scala per min(1, tau/inf)=0, azzera l'update ma non impedisce
-            # che sia gia' successo). Sintomo tipico di instabilita' del ramo
-            # KLD/VAE (kl_weight alto + logvar che diverge — confermato sul
-            # sorgente stock che NON clampa log_sigma_x2_hat) o LR troppo alta
-            # per questa config, emersa solo sull'orizzonte lungo del retrain
-            # finale (il proxy SWEEP_STEPS piu' corto potrebbe non avere
-            # tempo di rivelarlo sullo stesso trial). Senza questo check il
+            # che sia already success). Sintomo tipico di instabilita' del ramo
+            # KLD/VAE (kl_weight alto + logvar che diverge — confermato on the
+            # sorgente stock che NOT clampa log_sigma_x2_hat) o LR troppo alta
+            # per this config, emersa only sull'orizzonte lungo del retrain
+            # finale (il proxy SWEEP_STEPS more corto potrebbe NOT avere
+            # tempo di rivelarlo sullo stesso trial). without this check il
             # run precedente ha proseguito indisturbato ben oltre il punto in
-            # cui pre_clip_norm era gia' astronomico, finche' non e' arrivato
+            # cui pre_clip_norm era already astronomico, finche' NOT and arrivato
             # a inf vero e proprio.
             pre_clip_norm = captured.get("pre_clip", 0.0)
             if not math.isfinite(pre_clip_norm):
@@ -870,8 +870,8 @@ def train_one_config(
                 log_sample_images(logger, micro_batches[0]["observation.image"], step)
 
                 # Backbone attention (feature map ResNet18) + PCA embedding —
-                # salvati SEMPRE su disco (run_dir/plots), loggati su wandb
-                # solo come wandb.Image (poche PNG per intervallo, dentro budget).
+                # saved SEMPRE su disco (run_dir/plots), loggati su wandb
+                # only come wandb.Image (poche PNG per intervallo, dentro budget).
                 plots_dir = run_dir / "plots"
                 plots_dir.mkdir(parents=True, exist_ok=True)
                 raw_feat = backbone_hook.raw()
@@ -889,11 +889,11 @@ def train_one_config(
                         import wandb
                         wandb_run.log({"backbone/embedding_pca": wandb.Image(str(pca_path))}, step=step)
 
-                    # Versione interattiva (Plotly) della stessa PCA — hover/zoom.
-                    # NOTA: la heatmap attention NON ha una versione Plotly qui:
-                    # comporre immagine+heatmap semi-trasparente in Plotly e'
-                    # piu' fragile/rischioso della versione matplotlib gia'
-                    # solida sopra — scelta deliberata per non introdurre bug.
+                    # Versione interattiva (Plotly) of the stessa PCA — hover/zoom.
+                    # Note: la heatmap attention NOT ha una versione Plotly here:
+                    # comporre image+heatmap semi-trasparente in Plotly and
+                    # more fragile/rischioso of the versione matplotlib already
+                    # solida above — scelta deliberata per NOT introdurre bug.
                     try:
                         pca_html_path = plots_dir / f"backbone_pca_step{step}.html"
                         fig_plotly = plot_embedding_pca_plotly(pooled_now, pca_html_path)
@@ -907,8 +907,8 @@ def train_one_config(
                 logger.log(logs, step)
 
             if step % PRINT_INTERVAL == 0 or step == n_steps:
-                # Filtro "loss_components" RIMOSSO: kld_loss/l1_loss ora
-                # visibili a terminale ad ogni print, non solo su W&B.
+                # Filtro "loss_components" removed: kld_loss/l1_loss ora
+                # visibili a terminale ad ogni print, NOT only su W&B.
                 # Slice allargata da [:8] a [:24]: coi campi extra di
                 # act_grad_norms() (agli step multipli di METRICS_INTERVAL)
                 # i primi 8 tagliavano via proprio le norme per-componente
@@ -924,8 +924,8 @@ def train_one_config(
             # ---- eval periodica ----
             if step % eval_every == 0 or step == n_steps:
                 eval_model = policy
-                # Se EMA attiva, valuta anche i pesi EMA e usa QUELLI per la
-                # decisione di early-stop/best (piu' stabili, meno rumorosi).
+                # Se EMA attiva, valuta also i weights EMA e usa QUELLI for the
+                # decisione di early-stop/best (more stabili, less rumorosi).
                 val_loss, val_metrics = evaluate(policy, val_loader, preprocessor, postprocessor, device)
                 ema_val_loss, ema_val_metrics = (None, None)
                 if ema is not None:
@@ -945,7 +945,7 @@ def train_one_config(
                           f"[{run_name}] step {step}: val={val_loss:.4f} train={train_loss_now:.4f} "
                           f"delta={val_loss - train_loss_now:.4f} > soglia {DIVERGENCE_THRESHOLD}")
 
-                # --- criterio di best/early-stop: EARLY_STOP_METRIC, non val_loss grezza ---
+                # --- criterio di best/early-stop: EARLY_STOP_METRIC, NOT val_loss grezza ---
                 monitor_metrics = ema_val_metrics if ema is not None else val_metrics
                 current_monitor = monitor_metrics.get(EARLY_STOP_METRIC, val_loss)  # fallback difensivo
                 if current_monitor < best_val:
@@ -977,14 +977,14 @@ def train_one_config(
             ckpt_dir = run_dir / "checkpoint_final"
             policy.save_pretrained(ckpt_dir)
             # Preprocessor/postprocessor sono ESTERNI alla policy (pattern
-            # ufficiale LeRobot) — NON vengono salvati da policy.save_pretrained().
-            # Il bridge di eval Isaac Lab (act_server.py) carica proprio da qui
+            # ufficiale LeRobot) — NOT vengono saved da policy.save_pretrained().
+            # Il bridge di eval Isaac Lab (act_server.py) load proprio da here
             # policy_preprocessor.json/policy_postprocessor.json — li salviamo
-            # esplicitamente, stessa convenzione, cosi' act_server.py funziona
-            # senza modifiche sui checkpoint di questa pipeline. DA VERIFICARE:
-            # nome esatto del metodo — assunto save_pretrained() per coerenza
-            # con lo stile HF del resto di LeRobot, non confermato sul
-            # sorgente esatto di questa versione.
+            # explicitly, stessa convenzione, cosi' act_server.py works
+            # without changes sui checkpoint di this pipeline. TO VERIFY:
+            # name esatto del metodo — assunto save_pretrained() per coerenza
+            # con lo stile HF del resto di LeRobot, NOT confermato on the
+            # sorgente esatto di this versione.
             try:
                 preprocessor.save_pretrained(ckpt_dir)
                 postprocessor.save_pretrained(ckpt_dir)
@@ -995,9 +995,9 @@ def train_one_config(
 
             if ema is not None:
                 # STESSA convenzione HF-style di lerobot-train (pretrained_model_ema),
-                # non un torch.save() grezzo — cosi' act_server.py carica anche
-                # questo con ACTPolicy.from_pretrained(), nessuno script di
-                # eval diverso da scrivere per la variante EMA.
+                # NOT un torch.save() grezzo — cosi' act_server.py load also
+                # this with ACTPolicy.from_pretrained(), NONE script di
+                # eval diverso da scrivere for the variante EMA.
                 ema_dir = run_dir / "checkpoint_final_ema"
                 policy_ema = ACTPolicy(cfg)
                 policy_ema.load_state_dict(ema.state_dict())
@@ -1053,7 +1053,7 @@ def evaluate(policy: ACTPolicy, val_loader: DataLoader, preprocessor, postproces
             all_pred.append(pred_raw.reshape(-1, pred_raw.shape[-1]).cpu())
             all_target.append(target_raw.reshape(-1, target_raw.shape[-1]).cpu())
             motion_logs.append(chunk_motion_quality(pred_raw))
-            # joint_limit_diagnostic: no-op finche' ARM_STATE_SLICE non e' compilato
+            # joint_limit_diagnostic: no-op finche' ARM_STATE_SLICE NOT and compilato
             # (vedi act_offline_metrics.py). Decommenta quando pronto:
             # state_raw = raw_batch.get("observation.state")
             # if state_raw is not None:
@@ -1078,17 +1078,17 @@ def evaluate(policy: ACTPolicy, val_loader: DataLoader, preprocessor, postproces
 # ============================================================================
 def objective(trial: optuna.Trial, input_features, output_features, dataset_stats, train_ds, val_ds, device):
     trial_params = {
-        # RIVISTO verso il basso (1e-3 -> 6e-4): i trial migliori dello sweep
+        # RIVISTO verso il basso (1e-3 -> 6e-4): i trial migliori of the sweep
         # precedente (rank 0-3) avevano optimizer_lr fra 3.3e-4 e 8.1e-4,
-        # concentrati intorno a 5e-4 — NESSUNO si e' avvicinato al tetto
+        # concentrated around 5e-4 — NONE approached al ceiling
         # allargato a 1e-3. Il run che ha esploso a step ~5270/6000 aveva lr
         # iniziale = 1e-3 esatto (back-calcolato dallo scheduler): quel tetto
-        # e' la causa piu' diretta e verificabile dell'incidente. 6e-4 lascia
-        # margine sopra il cluster buono senza riaprire la zona rischiosa.
+        # and the most direct and verifiable cause of the incident. 6e-4 leaves
+        # margine above il cluster buono without riaprire la zona rischiosa.
         "optimizer_lr": trial.suggest_float("optimizer_lr", 1e-5, 6e-4, log=True),
-        # weight_decay/dropout/kl_weight INVARIATI: nessuna regola di scaling
-        # con la batch size consolidata quanto quella della LR — non
-        # invento un fattore senza letteratura solida alle spalle.
+        # weight_decay/dropout/kl_weight INVARIATI: no regola di scaling
+        # with the batch size consolidata quanto quella of the LR — non
+        # invento un fattore without letteratura solida alle spalle.
         "optimizer_weight_decay": trial.suggest_float("optimizer_weight_decay", 1e-6, 1e-2, log=True),
         "dropout": trial.suggest_float("dropout", 0.0, 0.3),
         "kl_weight": trial.suggest_float("kl_weight", 1.0, 20.0, log=True),
@@ -1102,23 +1102,23 @@ def objective(trial: optuna.Trial, input_features, output_features, dataset_stat
             n_steps=SWEEP_STEPS, eval_every=SWEEP_EVAL_EVERY,
             run_name=f"sweep_trial{trial.number:03d}",
             optuna_trial=trial, device=device, resume=False,
-            is_final_run=False,   # niente EMA/image-logging nei trial — solo nel retrain
+            is_final_run=False,   # niente EMA/image-logging nei trial — only in the retrain
         )
     except KillCriteriaTriggered as e:
         print(f"[objective] trial {trial.number} interrotto da kill criteria: {e}")
         raise optuna.TrialPruned()
-    except Exception as e:  # noqa: BLE001 — un trial rotto non deve fermare l'intero sweep
+    except Exception as e:  # noqa: BLE001 — un trial rotto NOT deve fermare l'intero sweep
         print(f"[objective][WARN] trial {trial.number} fallito con errore inatteso "
               f"({type(e).__name__}: {e}) — pruned, lo sweep prosegue con gli altri trial.")
         raise optuna.TrialPruned()
 
 
 def main():
-    # Innocuo: costruiamo ACTConfig(...) senza `device` esplicito in piu'
+    # Innocuo: costruiamo ACTConfig(...) without `device` esplicito in more
     # punti (probe delta_timestamps, preflight, ogni trial) — LeRobot lo
-    # risolve da solo a 'cuda', che poi usiamo comunque via .to(device).
-    # Stesso pattern di silenziamento usato nel main() ufficiale di
-    # lerobot_train.py per questo identico warning.
+    # risolve da only a 'cuda', che poi usiamo comunque via .to(device).
+    # Stesso pattern di silenziamento used in the main() ufficiale di
+    # lerobot_train.py per this identico warning.
     import logging
     logging.getLogger("lerobot.configs.policies").setLevel(logging.ERROR)
 
@@ -1146,7 +1146,7 @@ def main():
         dataset = LeRobotDataset(DATASET_REPO_ID, root=DATASET_ROOT, delta_timestamps=delta_timestamps)
         train_ds, val_ds = build_train_val_subsets(dataset)
 
-        # Preflight memoria GPU — UNA TANTUM, prima dello sweep. Report su
+        # Preflight memoria GPU — once, previously of the sweep. Report su
         # OUTPUT_DIR/gpu_memory_report.txt, mai blocca il training se fallisce.
         gpu_memory_preflight(train_ds, input_features, output_features, dataset_stats,
                               device, OUTPUT_DIR / "gpu_memory_report.txt")
@@ -1160,8 +1160,8 @@ def main():
             storage=f"sqlite:///{OUTPUT_DIR / 'optuna_study.db'}",
             load_if_exists=True,
         )
-        # Salta lo sweep se, per un resume dopo interruzione parziale, lo
-        # study ha gia' N_TRIALS completati — evita di rilanciare trial gia'
+        # Salta lo sweep se, per un resume after interruzione parziale, lo
+        # study ha already N_TRIALS completati — evita di rilanciare trial already
         # fatti e di sprecare budget GPU.
         if SKIP_SWEEP:
             print(f"[main] SKIP_SWEEP=True — uso il best trial già in study.db, nessun nuovo trial.")
@@ -1179,9 +1179,9 @@ def main():
         print(f"[main] best trial: {study.best_trial.number} {EARLY_STOP_METRIC}={study.best_value:.4f}")
         print(f"[main] best params: {study.best_params}")
 
-        # Plot curve Optuna su disco — una tantum, a fine sweep.
+        # Plot curve Optuna su disco — once, a fine sweep.
         save_optuna_plots(study, OUTPUT_DIR / "optuna_plots")
-        save_optuna_plots_plotly(study, OUTPUT_DIR / "optuna_plots")  # versione interattiva, stessi dati
+        save_optuna_plots_plotly(study, OUTPUT_DIR / "optuna_plots")  # versione interattiva, stessi data
 
         best_params = dict(study.best_params)
         if FREEZE_BACKBONE and "optimizer_lr_backbone" not in best_params:
@@ -1194,7 +1194,7 @@ def main():
             run_name="final_best_retrain_frozen",
             optuna_trial=None, device=device,
             resume=True,
-            is_final_run=True,   # EMA + image/backbone logging attivi solo qui
+            is_final_run=True,   # EMA + image/backbone logging attivi only here
         )
 
         send_pipeline_alert("Pipeline ACT+ResNet18 completata",

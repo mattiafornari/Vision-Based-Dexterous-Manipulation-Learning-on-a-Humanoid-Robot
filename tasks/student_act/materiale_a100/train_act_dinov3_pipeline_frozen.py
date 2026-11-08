@@ -1,81 +1,8 @@
-"""
-train_act_dinov3_pipeline.py — ACT + DINOv3 ConvNeXt-Tiny (FROZEN) su dataset
-G1 pick&place. Derivato da train_act_resnet18_pipeline.py (fix LR incluso) —
-STESSA pipeline (dataset split, Optuna, training loop, checkpoint, eval),
-UNICA differenza: il backbone visivo.
+"""Train ACT with a frozen DINOv3 ConvNeXt-Tiny visual backbone.
 
-============================================================================
-PERCHE' QUESTO FILE E' SEPARATO (non un flag nel file ResNet18)
-============================================================================
-ACTConfig stock valida `vision_backbone` e accetta SOLO varianti ResNet
-(torchvision, via IntermediateLayerGetter + `replace_final_stride_with_dilation`,
-parametro ResNet-specifico). Non esiste un path "vision_backbone=dinov3" in
-ACTConfig — confermato sia dalla versione corrente che da versioni storiche
-del sorgente LeRobot (`__post_init__` solleva ValueError se il nome non
-inizia per "resnet").
-
-STRATEGIA (stessa usata in letteratura, vedi sotto): NON si tocca
-`cfg.vision_backbone` (resta "resnet18" — serve a dimensionare correttamente
-`img_feat_input_proj` e le altre parti interne di ACT che assumono 512
-canali in ingresso). Si costruisce `ACTPolicy(cfg)` normale, poi si
-SOSTITUISCE `policy.model.backbone` con `DinoV3BackboneAdapter` (vedi sotto)
-che espone lo STESSO contratto (N,3,H,W) -> (N,512,h,w) del ResNet18
-originale. Tutto il resto dell'architettura ACT (encoder/decoder/action_head/
-vae_encoder/img_feat_input_proj) resta IDENTICO al file ResNet18 — coerente
-con "ablation sul solo backbone visivo" (con la riserva discussa in chat:
-DINOv3 e' frozen, ResNet18 e' fine-tuned end-to-end — non e' un'ablation a
-variabile singola in senso stretto, e' un confronto fra configurazioni
-best-practice per ciascun backbone, dichiaralo esplicitamente in tesi).
-
-LETTERATURA A SUPPORTO (verificato in chat, non un'invenzione):
-  - "Robots that Collaborate" (arXiv 2606.16490): ACT-style con DINOv3
-    ViT-Base FROZEN, feature map proiettate con conv 1x1 + flatten in token
-    — stesso pattern usato qui (adapter 1x1, vedi DinoV3BackboneAdapter).
-  - "DINOv3-Diffusion Policy" (arXiv 2509.17684): confronto sistematico
-    ResNet18 vs DINOv3 sotto frozen/fine-tuned/scratch, stesso spirito di
-    questa ablation.
-
-============================================================================
-VERIFICATO SUL SORGENTE REALE (github.com/huggingface/lerobot,
-src/lerobot/policies/act/modeling_act.py — letto direttamente, non piu'
-dedotto) — i 3 punti seguenti erano "DA VERIFICARE" e ora sono CONFERMATI:
-
-  1. `self.backbone(img)["feature_map"]` — il backbone DEVE restituire un
-     dict con ESATTAMENTE questa chiave, non un tensore nudo.
-     `IntermediateLayerGetter` lo fa automaticamente per ResNet18 stock
-     (`return_layers={"layer4": "feature_map"}`). BUG REALE trovato e
-     corretto: `DinoV3BackboneAdapter.forward()` restituiva un tensore nudo —
-     avrebbe sollevato `TypeError: 'Tensor' object is not subscriptable` al
-     primo forward reale attraverso `ACT.forward()` (il mio
-     `quick_check_dinov3.py` non l'aveva beccato: testava
-     `policy.model.backbone(x)` isolato, non l'intero `ACT.forward()` —
-     gap nel check, non solo nel training file). Ora `forward()` restituisce
-     `{"feature_map": ...}`, vedi sotto.
-
-  2. Le posizioni embedding immagine sono calcolate DINAMICAMENTE:
-     `ACTSinusoidalPositionEmbedding2d.forward(x)` deriva tutto da `x.shape`
-     a runtime (`not_mask = torch.ones_like(x[0, :1])` per H,W) — nessun
-     hardcode sulla risoluzione ResNet18. La spatial resolution 7x7 di
-     DINOv3 (diversa da quella nativa di ResNet18 sullo stesso input
-     240x424) NON rompe nulla — pattern DETR-style confermato, non solo
-     assunto.
-
-  3. `RESNET18_OUT_CHANNELS=512` confermato esatto: `ACT.__init__` costruisce
-     `encoder_img_feat_input_proj = nn.Conv2d(backbone_model.fc.in_features,
-     config.dim_model, kernel_size=1)` — `backbone_model.fc.in_features` per
-     ResNet18 e' 512, e questa costruzione avviene PRIMA dello swap (cfg
-     tenuto a "resnet18" apposta, vedi sopra) — dimensionamento corretto per
-     costruzione, non per fortuna.
-
-  4. Split mu/logvar in `LatentStatsHook` (vedi sotto): confermato
-     `mu = latent_pdf_params[:, :latent_dim]`,
-     `log_sigma_x2 = latent_pdf_params[:, latent_dim:]` — esattamente
-     l'ordine assunto, nessuna inversione.
-
-Residuo, invariato: punto 3 originale (memoria ResNet18 non liberata prima
-dello swap) resta solo un'ottimizzazione di bootstrap, non un bug — gia'
-gestito con `del policy.model.backbone` in `swap_in_dinov3_backbone`.
-============================================================================
+The stock ACT configuration is instantiated with its ResNet-compatible shape,
+then the visual backbone is replaced by an adapter with the same tensor
+contract.  The rest of the ACT architecture remains unchanged.
 """
 
 from __future__ import annotations

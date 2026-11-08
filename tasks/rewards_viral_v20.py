@@ -1,39 +1,39 @@
 """
-rewards_viral.py — v21 — G1 + Inspire RH56DFTP, cassetta aperta 95x95x53 mm.
+rewards_viral.py — v21 — G1 + Inspire RH56DFTP, cassetta open 95x95x53 mm.
 
-CAMBIAMENTI STRUTTURALI RISPETTO A v20
+STRUCTURAL CHANGES FROM v20
 --------------------------------------
-1. `_transport_flag` ELIMINATO. Era stato latchato non presente in osservazione:
-   `place` e `success` erano gated su una variabile che la policy non poteva
-   vedere -> MDP non markoviano.
-2. `place` esponenziale statico SOSTITUITO da `transport_progress` telescopico.
-   Somma telescopica: stare fermi paga esattamente 0. Nessun attrattore
-   stazionario e' esprimibile. Questo uccide l'hovering per costruzione, non
-   per bilanciamento di pesi.
-3. `release`: -||f_contatto|| quando l'oggetto e' sopra il contenitore.
-   Tenere l'oggetto in presa sopra la scatola e' ORA NEGATIVO.
-4. `lift` senza il termine `sustained`: era il secondo attrattore di hovering.
-5. `grip` = media dei 3 contatti piu' forti, SENZA gate moltiplicativo sul
-   pollice. Il gate pollice-obbligatorio ha reso l'intera catena
-   (grasp -> lift -> transport -> success) identicamente zero in v20.
-   La partecipazione del pollice resta come METRICA (`m_thumb_grasp`): se a
-   iter 300 e' > 0.10, si puo' riabilitare il gate nel run successivo.
-6. `drag_penalty` / `slip_penalty` da VIRAL Tab. 3, entrambi markoviani.
-7. RSI sintetica: `_RSI_MODE` + `m_place_scratch` per misurare il transfer.
+1. `_transport_flag` ELIMINATO. was state latchato not presente in osservazione:
+   `place` e `success` erano gated on a variabile che la policy not poteva
+   vedere -> MDP not markoviano.
+2. `place` esponenziale statico SOSTITUITO from `transport_progress` telescopico.
+   Telescoping sum: stare fermi pays esattamente 0. Nessun attrattore
+   stazionario is expressible. this uccide l'hovering for costruzione, not
+   for bilanciamento of pesi.
+3. `release`: -||f_contact|| quando l'object is above il container.
+   Tenere l'object in grasp above la scatola is ORA NEGATIVO.
+4. `lift` without il termine `sustained`: was il secondo attrattore of hovering.
+5. `grip` = mean of the 3 contatti any longer forti, without gate moltiplicativo on the
+   thumb. Il gate thumb-obbligatorio ha reso l'entire chain
+   (grasp -> lift -> transport -> success) identically zero in v20.
+   La partecipazione of the thumb remains as METRICA (`m_thumb_grasp`): if a
+   iter 300 is > 0.10, si puo' riabilitare il gate nel run successivo.
+6. `drag_penalty` / `slip_penalty` from VIRAL Tab. 3, entrambi markoviani.
+7. RSI sintetica: `_RSI_MODE` + `m_place_scratch` for misurare il transfer.
 
 FORME
 -----
-  reach              exp(-8 * sdf_centro_presa^2)
+  reach              exp(-8 * sdf_centro_grasp^2)
   grasp              0.4 * mean(exp(-30 * sdf_tip^2)) + 0.6 * has_touched
   lift               clamp(10 * h, max 0.2) * grip
-  transport_progress (d_prev - d) * 1[in presa AND sollevato]
-  release            -clamp(sum ||f||, max 6) * 1[sopra il contenitore]
-  drag               -||v_xy|| * 1[sul tavolo]
-  slip               -|vz_obj - vz_mano| * 1[in presa]
-  success            1[dentro AND rilasciato AND fermo]
+  transport_progress (d_prev - d) * 1[in grasp AND lifted]
+  release            -clamp(sum ||f||, max 6) * 1[above il container]
+  drag               -||v_xy|| * 1[on the tavolo]
+  slip               -|vz_obj - vz_hand| * 1[in grasp]
+  success            1[inside AND released AND stationary]
 
-Nessun termine usa il comando di chiusura (`alpha`): premiare il comando
-invece dell'effetto e' reward hacking banale (chiudere la mano nel vuoto).
+Nessun termine usa il comando of closure (`alpha`): rewarding il comando
+invece dell'effetto is reward hacking banale (chiudere la hand nel vuoto).
 """
 
 from __future__ import annotations
@@ -47,15 +47,15 @@ from agile.rl_env import mdp as agile_mdp
 # ===========================================================================
 # GEOMETRIA
 # ===========================================================================
-# Oggetto: cassetta APERTA in alto, non un cubo pieno. Le semi-estensioni e
-# l'offset del centro geometrico rispetto al root sono misurati sull'USD.
-# Un SDF di box pieno premierebbe l'inserimento delle dita nella cavita', dove
-# la forza e' identicamente zero -> addestra sistematicamente prese cattive.
+# object: cassetta open in high, not a cube pieno. Le semi-estensioni e
+# l'offset of the center geometrico rispetto al root are measured sull'USD.
+# a SDF of solid box would reward l'insertion of the fingers nella cavity, dove
+# la force is identically zero -> addestra systematically grasps cattive.
 OBJ_HALF = (0.0473, 0.0473, 0.0267)
 OBJ_OFF = (-0.0025, 0.0003, 0.0087)
 WALL = 0.004
 
-# Contenitore, misurato con BBoxCache in Isaac Sim:
+# container, measured with BBoxCache in Isaac Sim:
 #   bbox min (-0.04, 0.31, 0.70)   max (0.36, 0.91, 0.90)
 Z_RIM = 0.90
 Z_IN = 0.728
@@ -102,7 +102,7 @@ def _box_sdf_generic(local: torch.Tensor, half) -> torch.Tensor:
 
 
 def _box_sdf(points_w: torch.Tensor, obj) -> torch.Tensor:
-    """SDF a guscio: box esterno meno cavita' aperta verso l'alto."""
+    """SDF a guscio: box external meno open cavity upward."""
     from isaaclab.utils.math import quat_apply_inverse
 
     n, k, _ = points_w.shape
@@ -119,13 +119,13 @@ def _box_sdf(points_w: torch.Tensor, obj) -> torch.Tensor:
 
 
 def tip_sdf(env, robot, obj) -> torch.Tensor:
-    """Distanza (m) di ciascun fingertip dalla superficie del guscio. (N, 5)"""
+    """Distance (m) of ciascun fingertip dalla superficie of the guscio. (N, 5)"""
     tips = robot.data.body_pos_w[:, fingertip_ids(env, robot), :]
     return _box_sdf(tips, obj)
 
 
 def grasp_center(env, robot) -> torch.Tensor:
-    """Midpoint(pollice, media(indice, medio)): centro dell'apertura di presa."""
+    """Midpoint(thumb, mean(index, middle)): center dell'apertura of grasp."""
     tips = robot.data.body_pos_w[:, fingertip_ids(env, robot), :]
     p_thumb = tips[:, _IDX_THUMB, :]
     p_opp = tips[:, _IDX_OPPOSED, :].mean(dim=1)
@@ -137,13 +137,13 @@ def grasp_center_sdf(env, robot, obj) -> torch.Tensor:
 
 
 # ===========================================================================
-# CONTATTO
+# contact
 # ===========================================================================
 def _per_tip_force(env) -> list[torch.Tensor]:
-    """Norma della forza fingertip->Object, per dito. Lista di 5 tensori (N,).
+    """Norma of the force fingertip->Object, for finger. Lista of 5 tensori (N,).
 
-    5 ContactSensor SEPARATI, uno per dito: con un singolo sensore a regex
-    `force_matrix_w` resta None (IsaacLab #2856).
+    Five SEPARATE ContactSensors, one for finger: with a singolo sensore a regex
+    `force_matrix_w` remains None (IsaacLab #2856).
     """
     out = []
     for name in _FINGERTIP_SENSOR_NAMES:
@@ -158,16 +158,16 @@ def _per_tip_force(env) -> list[torch.Tensor]:
     return out
 
 def per_tip_force(env) -> list[torch.Tensor]:
-    """Norma della forza fingertip->Object, per dito. Lista di 5 tensori (N,).
+    """Norma of the force fingertip->Object, for finger. Lista of 5 tensori (N,).
 
-    5 ContactSensor SEPARATI, uno per dito: con un singolo sensore a regex
-    `force_matrix_w` resta None (IsaacLab #2856).
+    Five SEPARATE ContactSensors, one for finger: with a singolo sensore a regex
+    `force_matrix_w` remains None (IsaacLab #2856).
     """
     return _per_tip_force(env)
 
 
 def contact_count(env, force_threshold: float = 0.25) -> torch.Tensor:
-    """N fingertip con forza sopra soglia. Noise floor misurato sigma ~0.12 N."""
+    """N fingertip with force above threshold. Noise floor measured sigma ~0.12 N."""
     f = torch.stack(_per_tip_force(env), dim=1)
     return (f > force_threshold).float().sum(dim=1)
 
@@ -180,24 +180,24 @@ def contact_force_sum(env, force_threshold: float = 0.25) -> torch.Tensor:
 def has_touched(
     env, force_threshold: float = 0.25, min_contacts: float = 3.0
 ) -> torch.Tensor:
-    """>=3 contatti QUALSIASI. Nessun gate pollice-obbligatorio.
+    """≥3 contacts of any kind. Nessun gate thumb-obbligatorio.
 
-    Scelta conservativa consapevole: il gate `pollice AND >=2 altri` rendeva
-    questa funzione identicamente zero dall'iter 0 in v20, e siccome entra in
-    `grasp` (60% del peso) tutta la catena a valle era morta.
+    Deliberate conservative choice: il gate `thumb AND >=2 altri` makes
+    this function identically zero from iteration 0 in v20, e siccome entra in
+    `grasp` (60% of the weight) the entire downstream chain was dead.
     """
     f = torch.stack(_per_tip_force(env), dim=1)
     return ((f > force_threshold).float().sum(dim=1) >= min_contacts).float()
 
 
 def grip(env, f0: float = 1.0, thr: float = 0.25) -> torch.Tensor:
-    """Qualita' di presa continua in [0,1]: media dei 3 contatti piu' forti.
+    """Qualita' of continuous grasp quality in [0,1]: mean of the 3 contatti any longer forti.
 
-    Continuo e non binario: fornisce gradiente sulla FORZA, non solo sulla
-    presenza di contatto. Nessun fattore moltiplicativo sul pollice: se la
-    presa a 4 dita su una sola parete non e' meccanicamente stabile, e' la
-    FISICA a impedire il sollevamento, non il reward. Un gate a rischio di
-    zero strutturale non va messo dove blocca l'intera catena.
+    Continuo e not binario: fornisce gradiente on the force, not only on the
+    presenza of contact. Nessun fattore moltiplicativo on the thumb: if la
+    grasp a 4 fingers on a only wall not is meccanicamente stabile, is la
+    FISICA a impedire il lifting, not il reward. a gate a rischio of
+    zero strutturale not va messo dove blocca l'entire chain.
     """
     f = torch.stack(_per_tip_force(env), dim=1)
     g = torch.clamp((f - thr) / f0, 0.0, 1.0)
@@ -212,7 +212,7 @@ def reach(
     beta: float = 8.0,
     object_cfg: SceneEntityCfg = SceneEntityCfg("object"),
 ) -> torch.Tensor:
-    """exp(-beta * sdf_centro_presa^2). beta=8 -> informativo fino a ~50 cm."""
+    """exp(-beta * sdf_centro_grasp^2). beta=8 -> informative out to ~50 cm."""
     robot = env.scene["robot"]
     obj = env.scene[object_cfg.name]
     return torch.exp(-beta * grasp_center_sdf(env, robot, obj).pow(2))
@@ -225,10 +225,10 @@ def grasp(
     w_prox: float = 0.4,
     force_threshold: float = 0.25,
 ) -> torch.Tensor:
-    """ADDITIVO: prossimita' dita (continua) + contatto misurato (discreto).
+    """ADDITIVO: prossimita' fingers (continuous) + measured contact (discreto).
 
-    Additivo e non moltiplicativo: con contatto zero il termine di prossimita'
-    fornisce comunque gradiente per avvicinare le dita.
+    Additivo e not moltiplicativo: with zero contact il termine of prossimita'
+    fornisce comunque gradiente for approach le fingers.
     """
     robot = env.scene["robot"]
     obj = env.scene[object_cfg.name]
@@ -244,12 +244,12 @@ def lift(
     breakaway_cap: float = 0.2,
     object_cfg: SceneEntityCfg = SceneEntityCfg("object"),
 ) -> torch.Tensor:
-    """Satura a h = 2 cm. NESSUN termine proporzionale all'altezza.
+    """Satura a h = 2 cm. NESSUN termine proporzionale all'height.
 
-    Il vecchio termine `sustained = clamp(h, max=0.25)` pagava per tenere
-    l'oggetto in alto e fermo: era l'attrattore di hovering di v15-v19.
-    Salire oltre 2 cm ora e' pagato da `transport_progress`, che paga zero se
-    stai fermo.
+    The old term `sustained = clamp(h, max=0.25)` paysva for tenere
+    l'object in high e stationary: was the hovering attractor of v15-v19.
+    Salire oltre 2 cm ora is paysto from `transport_progress`, che pays zero if
+    stai stationary.
     """
     obj = env.scene[object_cfg.name]
     h = torch.clamp(obj.data.root_pos_w[:, 2] - table_z, min=0.0)
@@ -277,12 +277,12 @@ def transport_progress(
     min_height: float = 0.05,
     object_cfg: SceneEntityCfg = SceneEntityCfg("object"),
 ) -> torch.Tensor:
-    """Somma telescopica (d_prev - d), gated su presa attiva + sollevamento.
+    """Telescoping sum (d_prev - d), gated on grasp attiva + lifting.
 
-    Proprieta' che serve: l'integrale su una traiettoria dipende SOLO dai
-    punti di partenza e arrivo. Restare fermi paga esattamente 0, quindi
-    nessun attrattore stazionario (hovering, appoggio contro la parete) e'
-    esprimibile in questa forma. E' shaping potenziale: non cambia la policy
+    Proprieta' che needed: l'integrale on a traiettoria dipende only dai
+    points of partenza e arrivo. Remaining stationary pays exactly 0, quindi
+    nessun attrattore stazionario (hovering, appoggio contro la wall) is
+    expressible in this forma. is shaping potenziale: not cambia la policy
     ottima.
     """
     obj = env.scene[object_cfg.name]
@@ -301,7 +301,7 @@ def transport_progress(
 
 
 def reset_progress(env, env_ids):
-    """EventTerm mode='reset'. Invalida il potenziale sugli env resettati."""
+    """EventTerm mode='reset'. Invalidates the potential in reset environments."""
     prev = _prev_d(env)
     if env_ids is None:
         prev[:] = float("nan")
@@ -316,11 +316,11 @@ def release(
     force_cap: float = 6.0,
     object_cfg: SceneEntityCfg = SceneEntityCfg("object"),
 ) -> torch.Tensor:
-    """-||f_contatto|| quando l'oggetto e' sopra il contenitore (VIRAL Tab. 3).
+    """-||f_contact|| quando l'object is above il container (VIRAL Tab. 3).
 
-    Restituisce un valore NEGATIVO: il peso in RewardsCfg e' POSITIVO.
-    La forza e' clampata: senza clamp un singolo picco di contatto genera una
-    barriera di penalita' che PPO non attraversa mai in esplorazione.
+    Returns a NEGATIVE value: il weight in RewardsCfg is POSITIVO.
+    La force is clampata: without clamp a singolo picco of contact genera a
+    barriera of penalty' che PPO can NEVER cross during exploration.
     """
     p = env.scene[object_cfg.name].data.root_pos_w - env.scene.env_origins
     goal = torch.tensor(container_pos, device=env.device)
@@ -334,7 +334,7 @@ def drag_penalty(
     max_height: float = 0.02,
     object_cfg: SceneEntityCfg = SceneEntityCfg("object"),
 ) -> torch.Tensor:
-    """-||v_xy|| mentre l'oggetto e' ancora appoggiato: anti-strisciamento."""
+    """-||v_xy|| mentre l'object is ancora appoggiato: anti-strisciamento."""
     obj = env.scene[object_cfg.name]
     on_table = (obj.data.root_pos_w[:, 2] - table_z < max_height).float()
     return obj.data.root_lin_vel_w[:, :2].norm(dim=-1) * on_table
@@ -345,7 +345,7 @@ def slip_penalty(
     min_grip: float = 0.3,
     object_cfg: SceneEntityCfg = SceneEntityCfg("object"),
 ) -> torch.Tensor:
-    """-|vz_obj - vz_mano| mentre in presa: anti-slittamento."""
+    """-|vz_obj - vz_hand| mentre in grasp: anti-slittamento."""
     obj = env.scene[object_cfg.name]
     robot = env.scene["robot"]
     vz_hand = robot.data.body_lin_vel_w[:, fingertip_ids(env, robot), 2].mean(-1)
@@ -364,11 +364,11 @@ def success(
     force_threshold: float = 0.25,
     object_cfg: SceneEntityCfg = SceneEntityCfg("object"),
 ) -> torch.Tensor:
-    """Dentro il raggio, alla quota di riposo, rilasciato, fermo.
+    """Within the radius, at resting height, released, and stationary.
 
-    Nessun gate su flag latchati: le pareti del contenitore sono collision
-    geometry, per arrivare a z=z_in dentro il raggio devi scavalcare il bordo.
-    Il vincolo e' fisico, non contabile.
+    Nessun gate on flag latchati: le pareti of the container are collision
+    geometry, reaching z=z_in inside the radius requires clearing the rim.
+    Il vincolo is fisico, not contabile.
     """
     obj = env.scene[object_cfg.name]
     p = obj.data.root_pos_w - env.scene.env_origins
@@ -381,9 +381,9 @@ def success(
 
 
 # ===========================================================================
-# RSI — modalita' di reset (scritta da pickplace_env_cfg.rsi_seed)
+# RSI — reset modes (written by pickplace_env_cfg.rsi_seed)
 # ===========================================================================
-# 0 = da zero, 1 = mano seminata in presa, 2 = braccio sopra il contenitore
+# 0 = from scratch, 1 = hand seeded in a grasp, 2 = arm above the container
 _RSI_MODE: dict[int, torch.Tensor] = {}
 
 
@@ -397,10 +397,10 @@ def rsi_mode(env) -> torch.Tensor:
 
 
 # ===========================================================================
-# METRICHE — weight 1e-3, solo trend TensorBoard
+# METRICHE — weight 1e-3, TensorBoard trend only
 # ===========================================================================
-# m_near e m_touch sono separate apposta: distinguono "il braccio non arriva"
-# da "il braccio arriva ma la mano non genera forza". Richiedono fix opposti.
+# m_near e m_touch are separate apposta: distinguono "il arm not arriva"
+# from "il arm arriva ma la hand not genera force". Richiedono fix opposti.
 
 
 def m_near(
@@ -416,14 +416,14 @@ def m_touch(env, min_contacts: float = 2.0) -> torch.Tensor:
 
 
 def m_thumb(env, force_threshold: float = 0.25) -> torch.Tensor:
-    """Frazione di step in cui il pollice tocca l'oggetto."""
+    """Frazione of step in cui il thumb tocca l'object."""
     return (_per_tip_force(env)[_IDX_THUMB] > force_threshold).float()
 
 
 def m_thumb_grasp(env, force_threshold: float = 0.25) -> torch.Tensor:
-    """Pollice in contatto AND >=2 altre dita. Solo diagnostica.
+    """Thumb in contact AND >=2 other fingers. Diagnostic only.
 
-    Se a iter 300 questa e' > 0.10, il gate pollice-obbligatorio si puo'
+    if a iter 300 this is > 0.10, il gate thumb-obbligatorio si puo'
     riabilitare in `grip`/`has_touched` nel run successivo.
     """
     f = torch.stack(_per_tip_force(env), dim=1) > force_threshold
@@ -442,7 +442,7 @@ def m_carry(
     env, table_z, thr: float = 0.21, min_grip: float = 0.3,
     object_cfg=SceneEntityCfg("object"),
 ):
-    """Sollevato sopra il bordo E ancora in presa. Sostituisce m_transport."""
+    """Lifted above the rim AND still grasping. replaces m_transport."""
     obj = env.scene[object_cfg.name]
     return (
         (obj.data.root_pos_w[:, 2] > table_z + thr) & (grip(env) > min_grip)
@@ -460,10 +460,10 @@ def m_place_scratch(
     env, container_pos, z_in=Z_IN, radius=INNER_R,
     object_cfg=SceneEntityCfg("object"),
 ):
-    """Success ristretto agli env resettati da zero (RSI mode 0).
+    """Success restricted to environments reset from scratch (RSI mode 0).
 
-    E' l'UNICA metrica che dice se il curriculum RSI sta trasferendo o se stai
-    solo risolvendo la modalita' seminata.
+    is l'UNICA metrica che dice if il curriculum RSI sta trasferendo o if stai
+    only risolvendo la mode' seminata.
     """
     s = success(env, container_pos, z_in, radius, object_cfg=object_cfg)
     return s * (rsi_mode(env) == 0).float()
@@ -473,7 +473,7 @@ def m_success_terminal(
     env, container_pos, z_in=Z_IN, radius=INNER_R,
     object_cfg=SceneEntityCfg("object"),
 ):
-    """Frazione di episodi che TERMINANO con successo (non media per step)."""
+    """Fraction of episodes that END successfully (not a for-step average)."""
     last = (env.episode_length_buf >= env.max_episode_length - 1).float()
     return (
         success(env, container_pos, z_in, radius, object_cfg=object_cfg)
@@ -486,7 +486,7 @@ def m_success_terminal(
 # REGOLARIZZAZIONE
 # ===========================================================================
 def wrist_prior(env, default_pose: tuple[float, float, float]) -> torch.Tensor:
-    """L1 sulla deviazione del polso dalla posa di default. Soft freeze."""
+    """L1 penalty on wrist deviation from the default pose. Soft freeze."""
     robot = env.scene["robot"]
     key = (id(env), "wrist")
     if key not in _CACHE:
@@ -508,10 +508,10 @@ def wrist_prior(env, default_pose: tuple[float, float, float]) -> torch.Tensor:
 
 
 # ===========================================================================
-# STABILITA' NUMERICA — non opzionale
+# STABILITA' NUMERICA — not optional
 # ===========================================================================
-# Tutti i reward positivi sono limitati; un return di -1.3e33 puo' venire solo
-# da una penalita' illimitata. Al primo incastro joint_vel_l2 esplode -> il
+# All positive rewards are bounded; a return of -1.3e33 puo' venire only
+# from a penalty' illimitata. At the first joint collision, joint_vel_l2 explodes -> il
 # normalizzatore satura (Advantages 0.0) -> value loss inf -> log_std NaN.
 def joint_vel_l2_safe(env, max_val: float = 200.0) -> torch.Tensor:
     return torch.clamp(agile_mdp.joint_vel_l2(env), max=max_val)
@@ -526,5 +526,5 @@ def action_rate_l2_safe(env, max_val: float = 100.0) -> torch.Tensor:
 
 
 def joint_vel_exploded(env, max_vel: float = 50.0) -> torch.Tensor:
-    """Terminazione di sicurezza: un env esploso va buttato, non propagato."""
+    """Safety termination: discard an exploded environment instead of propaysting it."""
     return (env.scene["robot"].data.joint_vel.abs() > max_vel).any(dim=-1)

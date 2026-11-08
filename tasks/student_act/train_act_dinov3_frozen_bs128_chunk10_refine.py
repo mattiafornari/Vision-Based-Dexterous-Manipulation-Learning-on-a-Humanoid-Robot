@@ -1,103 +1,103 @@
 """
 train_act_dinov3_frozen_bs128_chunk10_refine.py — FASE 3 VERA (refinement
-finale, 40k step) sul vincitore REALE della pipeline: ACT + DINOv3-ConvNext-
+finale, 40k step) on the vincitore real of the pipeline: ACT + DINOv3-ConvNext-
 Tiny FROZEN, batch_size=128, chunk_size=10.
 
 ============================================================================
-PERCHE' QUESTO FILE SOSTITUISCE train_act_dinov3_lora_pipeline_refine.py
+because' this FILE SOSTITUISCE train_act_dinov3_lora_pipeline_refine.py
 ============================================================================
-Quel file (scritto in un'altra chat) riadattava per errore la Fase 3 al
-backbone DINOv3+LoRA — ma la Fase 1 (rerun bs128) e la Fase 2 (chunk_size
-screening) avevano gia' stabilito che il vincitore reale e' DINOv3-FROZEN-
-bs128, non LoRA (DINOv3-LoRA-bs128 e' arrivato TERZO: nrmse=0.2745, dietro
+Quel file (scritto in un'altra chat) riadattava per error la Fase 3 al
+backbone DINOv3+LoRA — ma la Fase 1 (rerun bs128) and the Fase 2 (chunk_size
+screening) avevano already stabilito che il vincitore real and DINOv3-FROZEN-
+bs128, NOT LoRA (DINOv3-LoRA-bs128 and arrivato TERZO: nrmse=0.2745, dietro
 a frozen 0.260 e ResNet18-FT 0.259 ma con action_rate_rms nettamente
-peggiore). Questo file riparte da zero sulla base corretta, recuperando
-quanto pianificato nella chat "Concurrent batch size 128 and chunk size
+peggiore). this file riparte da zero on the base correct, recuperando
+quanto pianificato in the chat "Concurrent batch size 128 and chunk size
 screening feasibility":
 
   Fase 1 (vincitore backbone):     DINOv3-frozen-bs128
   Fase 2 (vincitore chunk_size):   chunk_size=10 (nrmse_mean=0.1874,
                                     contro 0.2403 @20 e 0.4226 @100 — SERNF)
-  KL ablation (rerun corretto):    kl_weight=0.0101, kl_anneal_frac=0.520,
+  KL ablation (rerun corrected):    kl_weight=0.0101, kl_anneal_frac=0.520,
                                     active_units_frac=0.094, nrmse=0.1981
                                     (18 trial, soglia di collasso pulita:
                                     attivo fino a kl_weight~0.0172,
                                     collassato da kl_weight~0.0267 in su)
-  Fase 3 (questo file):            refinement finale 40k step, spazio
+  Fase 3 (this file):            refinement finale 40k step, spazio
                                     Optuna ristretto su kl_weight secondo
                                     la soglia appena trovata.
 
 ============================================================================
 DIFFERENZE RISPETTO AL FILE ERRATO (train_act_dinov3_lora_pipeline_refine.py)
 ============================================================================
-1. BACKBONE: `DinoV3BackboneAdapter`, davvero frozen (nessun `peft`/LoRA,
-   nessun parametro interno allenabile — verificato con un assert a runtime).
-   Solo il `channel_adapter` (Conv2d 1x1, 768->512) e' allenato.
-2. OTTIMIZZATORE: UN SOLO gruppo (`policy.parameters()` con requires_grad,
-   include automaticamente il channel_adapter) — non due gruppi con
+1. BACKBONE: `DinoV3BackboneAdapter`, davvero frozen (no `peft`/LoRA,
+   no parametro interno allenabile — verified con un assert at runtime).
+   only the `channel_adapter` (Conv2d 1x1, 768->512) and allenato.
+2. OTTIMIZZATORE: UN only gruppo (`policy.parameters()` con requires_grad,
+   include automaticamente il channel_adapter) — NOT due gruppi con
    `optimizer_lr_backbone`/`optimizer_weight_decay_backbone` separati come
-   nel file LoRA. Copia fedele del pattern gia' usato in Fase 1/2/KL-ablation
-   per questo stesso backbone.
-3. CHUNK_SIZE=10 FISSO (vincitore Fase 2, non un iperparametro qui) +
+   in the file LoRA. Copia fedele del pattern already used in Fase 1/2/KL-ablation
+   per this stesso backbone.
+3. CHUNK_SIZE=10 FISSO (vincitore Fase 2, NOT un iperparametro here) +
    N_ACTION_STEPS=min(100, CHUNK_SIZE)=10 — stesso fix del bug trovato in
-   Fase 2 (ACTConfig valida n_action_steps<=chunk_size, il default e' 100),
-   applicato qui SUBITO in build_policy() E nel probe_cfg di main().
-4. SPAZIO OPTUNA ORA 2D, non 5D: dropout/optimizer_lr/optimizer_weight_decay
+   Fase 2 (ACTConfig valida n_action_steps<=chunk_size, il default and 100),
+   applicato here SUBITO in build_policy() E in the probe_cfg di main().
+4. SPAZIO OPTUNA ORA 2D, NOT 5D: dropout/optimizer_lr/optimizer_weight_decay
    sono FISSI a FIXED_HPARAMS (i best_params reali di Fase 2, gli stessi
-   gia' usati per fissare la KL ablation) — stessa disciplina one-variable-
-   at-a-time della KL ablation, di cui questo sweep e' la prosecuzione
-   (ricerca FINE nella regione gia' isolata a budget-proxy 3k step), non
-   una ricerca indipendente su tutto lo spazio che la renderebbe non
-   comparabile. Solo kl_weight/kl_anneal_frac restano liberi. kl_weight
-   RISTRETTO a [1e-3, 2e-2] (log) — non piu' [1,20] (quello di Fase 1/2,
-   che collassava sempre) ne' [1e-3,2.0] (quello della KL ablation,
-   esplorativo). Il ceiling 2e-2 sta appena sotto la soglia di collasso
-   empirica trovata nella KL ablation corretta (kl_weight=0.02666 ->
-   active_units_frac=0.000), sopra il piu' alto kl_weight ancora attivo
-   osservato (0.01723 -> active_units_frac=0.094). kl_anneal_frac resta
-   [0.1,0.9] (range della KL ablation): nei dati non c'e' una soglia netta
-   su questa dimensione (trial attivi e collassati si sovrappongono su
-   tutto il range), quindi restringerla non sarebbe giustificato
+   already usati per fissare la KL ablation) — stessa disciplina one-variable-
+   at-a-time of the KL ablation, di cui this sweep and la prosecuzione
+   (ricerca FINE in the regione already isolata a budget-proxy 3k step), NOT
+   una ricerca indipendente su everything lo spazio che la renderebbe NOT
+   comparabile. only kl_weight/kl_anneal_frac restano liberi. kl_weight
+   RISTRETTO a [1e-3, 2e-2] (log) — NOT more [1,20] (that di Fase 1/2,
+   che collassava sempre) ne' [1e-3,2.0] (that of the KL ablation,
+   esplorativo). Il ceiling 2e-2 sta appena below la soglia di collasso
+   empirica trovata in the KL ablation correct (kl_weight=0.02666 ->
+   active_units_frac=0.000), above il more alto kl_weight ancora attivo
+   osservato (0.01723 -> active_units_frac=0.094). kl_anneal_frac remains
+   [0.1,0.9] (range of the KL ablation): nei data NOT c'and una soglia netta
+   su this dimensione (trial attivi e collassati si sovrappongono su
+   the full range); therefore, narrowing it would not be justified
    empiricamente.
 5. AUGMENTATION: `build_image_augmentation()` (ColorJitter+GaussianNoise,
-   da act_offline_metrics.py) — NON la versione aggressiva con
+   da act_offline_metrics.py) — NOT la versione aggressiva con
    RandomResizedCrop/RandomErasing del file LoRA. Quella era motivata da
-   "il backbone LoRA puo' assorbire piu' augmentation aggressiva, essendo
+   "il backbone LoRA puo' assorbire more augmentation aggressiva, essendo
    parzialmente adattato"; per un backbone DAVVERO frozen vale l'avviso
-   opposto gia' scritto in act_offline_metrics.py: augmentation troppo forte
-   rischia di "spegnere" le feature di un backbone che non puo' adattarsi
+   opposto already scritto in act_offline_metrics.py: augmentation troppo forte
+   rischia of "spegnere" le feature di un backbone che NOT puo' adattarsi
    per compensare.
-6. GUARDIA ANTI-COLLASSO NELLO SWEEP (aggiunta mia, non discussa nella chat
-   originale — segnalata esplicitamente, non decisa a tua insaputa): se un
+6. GUARDIA ANTI-COLLASSO NELLO SWEEP (aggiunta mia, NOT discussa in the chat
+   originale — segnalata explicitly, NOT decisa a tua insaputa): se un
    trial Optuna arriva all'eval finale con active_units_frac==0, viene
-   pruned esplicitamente (optuna.TrialPruned), anche se il suo nrmse_mean
-   sarebbe stato competitivo. Motivazione: il ceiling di kl_weight (2e-2) e'
-   scelto in base a UNA sola osservazione empirica (18 trial, budget 3k
+   pruned explicitly (optuna.TrialPruned), also se il suo nrmse_mean
+   sarebbe stato competitivo. Motivazione: il ceiling di kl_weight (2e-2) and
+   scelto in base a a single osservazione empirica (18 trial, budget 3k
    step) — un trial di Fase 3 che campiona vicino al bordo alto del range
    potrebbe collassare per rumore statistico (seed/dinamica leggermente
-   diversa), e senza questa guardia `study.best_params` potrebbe comunque
+   diversa), e without this guardia `study.best_params` potrebbe comunque
    selezionare quel punto se il suo nrmse fosse basso, vanificando lo scopo
-   dichiarato del refinement (risolvere/mitigare il collasso, non solo
+   dichiarato del refinement (risolvere/mitigare il collasso, NOT only
    inseguire nrmse). Rimuovila se preferisci lasciare Optuna libero di
-   fidarsi del solo ceiling numerico.
-7. Nessun gradient checkpointing (irrilevante: il forward di DINOv3 gira
-   gia' sotto torch.no_grad() dentro DinoV3ConvNextBackbone/adapter, quindi
-   non ci sono attivazioni del backbone da tenere in memoria per il backward
-   — a differenza del caso LoRA dove il gradiente doveva fluire nei delta).
-8. Nessun secondo hook "dino_raw" separato dal backbone_hook principale:
+   fidarsi del only ceiling numerico.
+7. no gradient checkpointing (irrilevante: il forward di DINOv3 gira
+   already below torch.no_grad() dentro DinoV3ConvNextBackbone/adapter, therefore
+   NOT ci sono attivazioni del backbone da tenere in memoria for the backward
+   — unlike LoRA, where il gradiente doveva fluire nei delta).
+8. no secondo hook "dino_raw" separato dal backbone_hook principale:
    per un backbone frozen le feature RAW di DINOv3 sono per costruzione
-   identiche ad ogni step (stessi pesi, mai aggiornati) — un health-check
-   su di esse e' un valore costante, non un segnale diagnostico utile nel
+   identiche ad ogni step (stessi weights, mai aggiornati) — un health-check
+   su di esse and un value costante, NOT un segnale diagnostico utile in the
    tempo. backbone_hook (sulle feature POST-channel_adapter, l'unica parte
-   che impara) resta l'unico hook rilevante.
+   che impara) remains l'unico hook rilevante.
 
-OUTPUT_DIR / WANDB_PROJECT / study_name dedicati — non tocca ne' lo
+OUTPUT_DIR / WANDB_PROJECT / study_name dedicati — NOT tocca ne' lo
 screening Fase 2 ne' la KL ablation, entrambi ancora disponibili come
 riferimento/fallback.
 
-Tutto il resto (split dataset seed=42, dataset dr_norsi, scheduler
+everything il resto (split dataset seed=42, dataset dr_norsi, scheduler
 cosine+warmup, kill criteria, EARLY_STOP_PATIENCE_EVALS=5, N_CUT/CUT,
-DIVERGENCE_THRESHOLD, MAX_GRAD_NORM) e' INVARIATO rispetto al resto della
+DIVERGENCE_THRESHOLD, MAX_GRAD_NORM) and unchanged rispetto al resto of the
 pipeline.
 ============================================================================
 """
@@ -132,9 +132,9 @@ from lerobot.policies.act.modeling_act import ACTPolicy
 from lerobot.policies.factory import make_pre_post_processors
 
 from misc import set_seed, make_logger
-# NOTA: vae_posterior_diagnostics non risulta nella copia di metrics.py in
-# project knowledge (disallineata dalla tua copia locale, dove pero' e' gia'
-# usata con successo in Fase 1/2/KL-ablation) — import as-is, non
+# Note: vae_posterior_diagnostics NOT risulta in the copia di metrics.py in
+# project knowledge (disallineata from the tua copia locale, where pero' and already
+# used con success in Fase 1/2/KL-ablation) — import as-is, NOT
 # reimplementata. Firma/chiavi confermate identiche (vae/active_units_frac,
 # prefix default "vae").
 from metrics import regression_metrics, capture_preclip_norm, vae_posterior_diagnostics
@@ -159,7 +159,7 @@ DATASET_ROOT = "/workspace/lerobot_v3/g1_pickplace_teacher_rollouts_dr_norsi"
 DATASET_REPO_ID = "local/g1_pickplace_teacher_rollouts_dr_norsi"
 TASK_DESCRIPTION = "pick the object from the desk and place it in the container"
 
-# DEDICATI — non tocca ne' lo screening Fase 2 (act_dinov3_frozen_bs128_
+# DEDICATI — NOT tocca ne' lo screening Fase 2 (act_dinov3_frozen_bs128_
 # chunk_size_screen/chunk10) ne' la KL ablation (act_dinov3_frozen_bs128_
 # chunk10_kl_ablation), entrambi ancora disponibili come fallback.
 OUTPUT_DIR = Path("/workspace/runs/act_dinov3_frozen_bs128_chunk10_refine_final")
@@ -167,10 +167,10 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 WANDB_PROJECT = "g1-act-dinov3-frozen-bs128-chunk10-refine"
 
 CHUNK_SIZE = 10                         # FISSO — vincitore Fase 2.
-N_ACTION_STEPS = min(100, CHUNK_SIZE)   # stesso fix del bug di Fase 2 (=10 qui).
+N_ACTION_STEPS = min(100, CHUNK_SIZE)   # stesso fix del bug di Fase 2 (=10 here).
 
-FREEZE_BACKBONE = True   # solo per logging/wandb config — il freeze reale e'
-                          # imposto e verificato dentro DinoV3BackboneAdapter.
+FREEZE_BACKBONE = True   # only per logging/wandb config — il freeze real and
+                          # imposto e verified dentro DinoV3BackboneAdapter.
 
 ACTION_NAMES = (
     "shoulder_pitch", "shoulder_roll", "shoulder_yaw", "elbow",
@@ -184,11 +184,11 @@ EARLY_STOP_PATIENCE_EVALS = 5
 VAL_EPISODE_FRACTION = 0.11
 SEED = 42
 
-# Budget sweep — allineato a quello della KL ablation (3000 step), che ha
-# gia' dimostrato di dare segnale affidabile su active_units_frac in questo
-# regime (chunk_size=10, bs=128). 4000 come nel file LoRA originale non e'
-# specificamente giustificato qui — scelta editoriale, alzalo se vuoi piu'
-# segnale per trial a costo di meno trial totali a parita' di budget.
+# Budget sweep — allineato a that of the KL ablation (3000 step), che ha
+# already dimostrato di dare segnale affidabile su active_units_frac in this
+# regime (chunk_size=10, bs=128). 4000 come in the file LoRA originale NOT and
+# specificamente giustificato here — scelta editoriale, alzalo se vuoi more
+# segnale per trial a costo di less trial totali a parita' di budget.
 SWEEP_STEPS = 3_000
 SWEEP_EVAL_EVERY = 500
 FINAL_STEPS = 40_000        # Fase 3 vera.
@@ -199,19 +199,19 @@ PRINT_INTERVAL = 100
 CHECKPOINT_INTERVAL = 2000
 IMAGE_LOG_INTERVAL = 5_000
 
-BATCH_SIZE = 128   # vincitore reale Fase 1, non 64.
+BATCH_SIZE = 128   # vincitore real Fase 1, NOT 64.
 GRAD_ACCUM_STEPS = 1
-# 2 iperparametri (kl_weight/kl_anneal_frac, vedi FIXED_HPARAMS sotto —
-# dropout/optimizer_lr/optimizer_weight_decay NON sono piu' liberi, stessa
-# dimensionalita' della KL ablation, non i 5 di Fase 2) — scelta editoriale,
+# 2 iperparametri (kl_weight/kl_anneal_frac, vedi FIXED_HPARAMS below —
+# dropout/optimizer_lr/optimizer_weight_decay NOT sono more liberi, stessa
+# dimensionalita' of the KL ablation, NOT i 5 di Fase 2) — scelta editoriale,
 # alzalo se hai budget.
 N_TRIALS = 15
 
 # FIXED_HPARAMS — best_params REALI del retrain finale chunk_size=10 (Fase 2,
-# gia' usati per fissare la KL ablation). Disciplina one-variable-at-a-time:
-# Fase 3 isola l'effetto di kl_weight/kl_anneal_frac, non li confonde con una
-# nuova ricerca su lr/wd/dropout che renderebbe l'ablation precedente non
-# comparabile con questo sweep.
+# already usati per fissare la KL ablation). Disciplina one-variable-at-a-time:
+# Fase 3 isola l'effetto di kl_weight/kl_anneal_frac, do not confonde con una
+# new ricerca su lr/wd/dropout che renderebbe l'ablation precedente NOT
+# comparabile con this sweep.
 FIXED_HPARAMS = {
     "dropout": 0.02930163420191516,
     "optimizer_lr": 0.0002738121752025257,
@@ -234,14 +234,14 @@ PREFETCH_FACTOR = 4
 SKIP_SWEEP = True #False
 
 # --- Spazio Optuna per kl_weight/kl_anneal_frac -----------------------------
-# kl_weight: RISTRETTO secondo la KL ablation corretta (18 trial, chunk_size=10
+# kl_weight: RISTRETTO secondo la KL ablation correct (18 trial, chunk_size=10
 # fisso, 3000 step/trial). Soglia empirica pulita: attivo fino a kl_weight~
 # 0.0172 (active_units_frac=0.094), collassato da kl_weight~0.0267 in su
 # (active_units_frac=0.000, MAI un valore intermedio osservato in quella
-# fascia). Ceiling qui = 0.02, con margine sotto 0.0267 e sopra 0.0172.
-# kl_anneal_frac: INVARIATO [0.1,0.9] rispetto alla KL ablation — nei dati
-# non emerge una soglia netta su questa dimensione (trial attivi/collassati
-# si sovrappongono su tutto il range), restringerla non sarebbe giustificato.
+# fascia). Ceiling here = 0.02, con margine below 0.0267 e above 0.0172.
+# kl_anneal_frac: unchanged [0.1,0.9] rispetto alla KL ablation — nei data
+# NOT emerge una soglia netta su this dimensione (trial attivi/collassati
+# si sovrappongono su everything il range), restringerla NOT sarebbe giustificato.
 KL_WEIGHT_RANGE = (1e-3, 2e-2)
 KL_ANNEAL_FRAC_RANGE = (0.1, 0.9)
 
@@ -254,7 +254,7 @@ class KillCriteriaTriggered(Exception):
 
 
 # ============================================================================
-# KL annealing — identico al resto della pipeline
+# KL annealing — identico al resto of the pipeline
 # ============================================================================
 def kl_weight_at(step: int, total_steps: int, target: float, anneal_frac: float) -> float:
     """Linear KL annealing: 0 -> target sui primi anneal_frac*total_steps
@@ -269,18 +269,18 @@ def kl_weight_at(step: int, total_steps: int, target: float, anneal_frac: float)
 
 # ============================================================================
 # Backbone DINOv3 FROZEN — copia fedele di DinoV3BackboneAdapter (Fase 1/2/
-# KL-ablation, train_act_dinov3_frozen_pipeline_bs128.py). NON e' la
-# variabile di questo esperimento, nessuna modifica qui.
+# KL-ablation, train_act_dinov3_frozen_pipeline_bs128.py). NOT and la
+# variable for this experiment; no change here.
 # ============================================================================
 DINOV3_INPUT_SIZE = 224
 RESNET18_OUT_CHANNELS = 512
 
 
 class DinoV3BackboneAdapter(nn.Module):
-    """DINOv3 backbone REALMENTE frozen: nessun parametro interno allenabile,
-    nessun PEFT/LoRA. Solo il channel_adapter (Conv2d 1x1, ResNet18-
-    compatibile) e' allenato con gradiente vero — un solo gruppo optimizer,
-    nessuna separazione lr/weight_decay per il "backbone" (che non ha nulla
+    """DINOv3 backbone REALMENTE frozen: no parametro interno allenabile,
+    no PEFT/LoRA. only il channel_adapter (Conv2d 1x1, ResNet18-
+    compatibile) and allenato con gradiente vero — un only gruppo optimizer,
+    no separazione lr/weight_decay for the "backbone" (che NOT ha nulla
     da allenare oltre all'adapter)."""
 
     def __init__(self, device: torch.device):
@@ -306,8 +306,8 @@ class DinoV3BackboneAdapter(nn.Module):
         print(f"[frozen] channel_adapter: {n_adapter} parametri allenabili (unica parte del backbone che impara).")
 
     def train(self, mode: bool = True):
-        # Il DINO interno resta SEMPRE in eval(), a prescindere da `mode`:
-        # niente dropout/BN-update su pesi che non verranno mai aggiornati.
+        # Il DINO interno remains SEMPRE in eval(), a prescindere da `mode`:
+        # niente dropout/BN-update su weights che NOT verranno mai aggiornati.
         super().train(mode)
         self.dino.model.eval()
         self.channel_adapter.train(mode)
@@ -392,7 +392,7 @@ def send_pipeline_alert(title: str, text: str, level: str = "WARN") -> None:
 
 
 # ============================================================================
-# Dataset — split IDENTICO al resto della pipeline (stesso seed, stessa
+# Dataset — split IDENTICO al resto of the pipeline (stesso seed, stessa
 # procedura) — comparabilita' con Fase 1/2/KL-ablation preservata.
 # ============================================================================
 def build_train_val_subsets(dataset: LeRobotDataset, seed: int = SEED):
@@ -446,7 +446,7 @@ def _lr_mult_at(step: int, total_steps: int) -> float:
 
 
 # ============================================================================
-# Policy + optimizer — UN SOLO gruppo (backbone davvero frozen)
+# Policy + optimizer — UN only gruppo (backbone davvero frozen)
 # ============================================================================
 def build_policy(trial_params: dict, input_features, output_features) -> ACTConfig:
     return ACTConfig(
@@ -458,7 +458,7 @@ def build_policy(trial_params: dict, input_features, output_features) -> ACTConf
         kl_weight=trial_params["kl_weight"],   # TARGET post-annealing, vedi kl_weight_at()
         optimizer_lr=trial_params["optimizer_lr"],
         optimizer_weight_decay=trial_params["optimizer_weight_decay"],
-        optimizer_lr_backbone=0.0,   # placeholder inutilizzato — un solo gruppo optimizer.
+        optimizer_lr_backbone=0.0,   # placeholder inutilizzato — un only gruppo optimizer.
     )
 
 
@@ -468,7 +468,7 @@ def swap_in_dinov3_backbone(policy: ACTPolicy, device: torch.device) -> None:
 
 
 def build_optimizer(policy: ACTPolicy, cfg: ACTConfig):
-    # UN SOLO gruppo — il channel_adapter rientra automaticamente
+    # UN only gruppo — il channel_adapter rientra automaticamente
     # (requires_grad=True), il DINOv3 interno resta escluso automaticamente
     # (requires_grad=False, impostato in DinoV3BackboneAdapter.__init__).
     params = [p for p in policy.parameters() if p.requires_grad]
@@ -546,7 +546,7 @@ def gpu_memory_preflight(train_ds, input_features, output_features, dataset_stat
 
 
 # ============================================================================
-# Checkpoint / resume — invariato
+# Checkpoint / resume — unchanged
 # ============================================================================
 def save_checkpoint(path: Path, policy: ACTPolicy, optimizer, step: int, best_val: float,
                      ema: EMA | None = None):
@@ -572,7 +572,7 @@ def try_resume(path: Path, policy: ACTPolicy, optimizer, ema: EMA | None = None)
 
 
 # ============================================================================
-# Diagnostica per-componente — stessa firma del resto della pipeline
+# Diagnostica per-componente — stessa firma del resto of the pipeline
 # ============================================================================
 @torch.no_grad()
 def act_grad_norms(policy: ACTPolicy, lr: float, prefix: str = "grad") -> dict[str, float]:
@@ -606,11 +606,11 @@ def act_grad_norms(policy: ACTPolicy, lr: float, prefix: str = "grad") -> dict[s
 
 
 class BackboneFeatureHook:
-    """Hook sul backbone (post-channel_adapter — l'unica parte che impara
-    davvero in questo file). Nessun hook separato sulle feature RAW di
-    DINOv3: per un backbone frozen sono costanti nel tempo, un health-check
-    su di esse non porta segnale diagnostico aggiuntivo (a differenza del
-    caso LoRA, dove isolava adattamento-che-degrada da adapter-che-impara-male)."""
+    """Hook on the backbone (post-channel_adapter — l'unica parte che impara
+    davvero in this file). no hook separato sulle feature RAW di
+    DINOv3: per un backbone frozen sono costanti in the tempo, un health-check
+    su di esse NOT porta segnale diagnostico aggiuntivo (a differenza del
+    caso LoRA, where isolava adattamento-che-degrada da adapter-che-impara-male)."""
 
     def __init__(self, backbone_module: nn.Module):
         self._feat = None
@@ -634,7 +634,7 @@ class BackboneFeatureHook:
 
 class LatentStatsHook:
     """Cattura mu/logvar da vae_encoder_latent_output_proj — CONFERMATO su
-    modeling_act.py reale, split [mu, logvar]. Attivo solo durante training
+    modeling_act.py real, split [mu, logvar]. Attivo only durante training
     (use_vae and self.training)."""
 
     def __init__(self, module: torch.nn.Module):
@@ -686,7 +686,7 @@ def train_one_config(
         torch.backends.cuda.matmul.allow_tf32 = True
 
     cfg = build_policy(trial_params, input_features, output_features)
-    kl_weight_target = cfg.kl_weight  # salvato PRIMA di iniziare a mutare cfg.kl_weight sotto
+    kl_weight_target = cfg.kl_weight  # saved before mutating cfg.kl_weight below
     kl_anneal_frac = trial_params["kl_anneal_frac"]
 
     policy = ACTPolicy(cfg)
@@ -746,7 +746,7 @@ def train_one_config(
 
     step, best_val = try_resume(last_ckpt_path, policy, optimizer, ema) if resume else (0, math.inf)
     evals_without_improvement = 0
-    last_active_units_frac: float | None = None   # per la guardia anti-collasso, vedi punto 6 in testa al file
+    last_active_units_frac: float | None = None   # for the guardia anti-collasso, vedi punto 6 in testa al file
     train_iter = iter(train_loader)
     graph_logged = step > 0
 
@@ -1032,9 +1032,9 @@ def evaluate(policy: ACTPolicy, val_loader: DataLoader, preprocessor, postproces
 # ============================================================================
 # Optuna objective + main — 2 iperparametri LIBERI (kl_weight [ristretto],
 # kl_anneal_frac). dropout/optimizer_lr/optimizer_weight_decay FISSI a
-# FIXED_HPARAMS: stessa disciplina one-variable-at-a-time della KL ablation,
-# questo sweep ne e' la naturale prosecuzione (ricerca fine nella regione
-# gia' isolata), non una nuova ricerca indipendente su tutto lo spazio.
+# FIXED_HPARAMS: stessa disciplina one-variable-at-a-time of the KL ablation,
+# this sweep ne and la naturale prosecuzione (ricerca fine in the regione
+# already isolated); not a new independent search over the full space.
 # ============================================================================
 def objective(trial: optuna.Trial, input_features, output_features, dataset_stats, train_ds, val_ds, device):
     trial_params = {

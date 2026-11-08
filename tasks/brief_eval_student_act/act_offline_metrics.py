@@ -1,19 +1,19 @@
 """
-act_offline_metrics.py — estensioni specifiche per il training ACT offline
-(train_act_resnet18_pipeline.py), oltre a quanto gia' riusato as-is da
+act_offline_metrics.py — estensioni specifiche for the training ACT offline
+(train_act_resnet18_pipeline.py), oltre a quanto already riusato as-is da
 metrics.py/backbone.py (regression_metrics, capture_preclip_norm,
 backbone_health).
 
 Quattro blocchi:
-  A. Augmentation immagine, toggle on/off (bonus riga gia' in tabella)
+  A. Augmentation image, toggle on/off (bonus riga already in tabella)
   B. chunk_motion_quality — jerk/action-rate sui CHUNK indipendenti di ACT
-     (stessa cosa gia' nello script pastato, spostata qui per riuso pulito)
+     (stessa cosa already nello script pastato, spostata qui per riuso pulito)
   C. Logging W&B leggero: immagini campione + istogramma embedding
-     (NON carica mai file/artifact — solo scalar/immagini/istogrammi via
+     (NON load mai file/artifact — only scalar/immagini/istogrammi via
      wandb.log, restano dentro la quota di storage run, non di artifact)
-  D. Diagnostica violazione limiti giunto, riuso di ArmSafetyClamp —
+  D. Diagnostica violazione joint limits, riuso di ArmSafetyClamp —
      DISATTIVATA finche' non si conferma lo slice esatto di
-     `observation.state` (36-dim) che contiene i 7 giunti braccio.
+     `observation.state` (36-dim) che contiene i 7 giunti arm.
 """
 
 from __future__ import annotations
@@ -21,36 +21,36 @@ from __future__ import annotations
 import torch
 
 # --------------------------------------------------------------------------- #
-# A. Augmentation — toggle on/off, valori conservativi (NON i numeri esatti
-#    VIRAL Tab.7 — non li ho a memoria precisi, dichiarato invece di indovinare)
+# A. Augmentation — toggle on/off, values conservativi (NON i numeri esatti
+#    VIRAL Tab.7 — do not ho a memoria precisi, dichiarato instead di indovinare)
 # --------------------------------------------------------------------------- #
 def build_image_augmentation(enabled: bool):
     """Ritorna una callable (img_batch: (N,C,H,W) float in [0,1]) -> stesso
-    shape, oppure None se disabilitata (nessun overhead se enabled=False).
+    shape, oppure None se disabilitata (no overhead se enabled=False).
 
-    Applicata DOPO il preprocessor di normalizzazione stats-based di LeRobot?
-    NO — applicala PRIMA (sui pixel grezzi in [0,1], prima di
+    Applicata after il preprocessor di normalizzazione stats-based di LeRobot?
+    NO — applicala previously (sui pixel grezzi in [0,1], previously di
     `make_pre_post_processors`), altrimenti la normalizzazione calcolata sulle
-    tue dataset_stats non e' piu' valida per l'immagine perturbata. Vedi punto
+    tue dataset_stats non and more valida per l'image perturbata. Vedi punto
     d'uso in train_act_resnet18_pipeline.py.
 
-    DA VERIFICARE: torchvision.transforms.v2 funziona su batch (N,C,H,W)
-    direttamente nelle versioni recenti; se la tua e' vecchia, applica per-
-    immagine in un loop (piu' lento ma sempre corretto).
+    TO VERIFY: torchvision.transforms.v2 works su batch (N,C,H,W)
+    direttamente nelle versioni recenti; se la tua and old, applica per-
+    image in un loop (more lento ma sempre corrected).
     """
     if not enabled:
         return None
 
     from torchvision.transforms import v2
 
-    # Valori conservativi (jitter moderato, non aggressivo — vedi nota in
+    # values conservativi (jitter moderato, non aggressivo — vedi Note in
     # student_baseline_preparativi.md su augmentation troppo forte che
-    # "spegne" le feature di un backbone frozen; qui il backbone NON e'
-    # frozen (FREEZE_BACKBONE=False per ResNet18), ma la cautela resta valida
+    # "spegne" le feature di un backbone frozen; qui il backbone NON and
+    # frozen (FREEZE_BACKBONE=False per ResNet18), ma la cautela remains valida
     # per non destabilizzare la loss all'inizio del training).
     tf = v2.Compose([
         v2.ColorJitter(brightness=0.15, contrast=0.15, saturation=0.15, hue=0.02),
-        v2.GaussianNoise(sigma=0.02),   # DA VERIFICARE: nome esatto/presenza in v2 secondo la tua versione torchvision
+        v2.GaussianNoise(sigma=0.02),   # TO VERIFY: name esatto/presenza in v2 secondo la tua versione torchvision
     ])
 
     @torch.no_grad()
@@ -61,15 +61,15 @@ def build_image_augmentation(enabled: bool):
 
 
 # --------------------------------------------------------------------------- #
-# B. Motion quality sul chunk — jerk/action-rate per predizioni indipendenti
+# B. Motion quality on the chunk — jerk/action-rate per predizioni indipendenti
 # --------------------------------------------------------------------------- #
 @torch.no_grad()
 def chunk_motion_quality(pred_chunk: torch.Tensor, prefix: str = "val/motion") -> dict[str, float]:
-    """pred_chunk: (B, T, D) in unita' fisiche (gia' post-processate).
+    """pred_chunk: (B, T, D) in unita' fisiche (already post-processate).
 
-    Non riuso la classe MotionQuality di metrics.py: quella e' stateful,
-    pensata per UN SOLO stream sequenziale di rollout live. Qui ogni riga di
-    batch e' un chunk INDIPENDENTE — farli scorrere in un solo oggetto
+    Non riuso la classe MotionQuality di metrics.py: quella and stateful,
+    pensata per UN only stream sequenziale di rollout live. Qui ogni riga di
+    batch and un chunk INDIPENDENTE — farli scorrere in un only object
     stateful mescolerebbe transizioni fra chunk non correlati (jerk fasulli
     ai bordi). Stessa formula (rate=diff, accel=diff seconda), applicata
     per-sample lungo l'asse temporale del chunk, poi mediata — analogo alle
@@ -88,11 +88,11 @@ def chunk_motion_quality(pred_chunk: torch.Tensor, prefix: str = "val/motion") -
 
 # --------------------------------------------------------------------------- #
 # C. Logging leggero — immagini campione + istogramma embedding
-#    Solo nel retrain finale (chiamare con enabled=False nei trial Optuna).
+#    only in the retrain finale (chiamare con enabled=False nei trial Optuna).
 # --------------------------------------------------------------------------- #
 def log_sample_images(logger, img_batch: torch.Tensor, step: int, max_images: int = 4, key: str = "samples/rgb"):
     """img_batch: (N,C,H,W) in [0,1]. Logga al massimo `max_images` — costo
-    trascurabile rispetto al budget storage (poche decine di KB/immagine
+    trascurabile rispetto al budget storage (poche decine di KB/image
     JPEG-compresse da W&B), ma va comunque chiamato con parsimonia (intervallo
     largo), non ad ogni step."""
     wandb_run = getattr(logger, "wandb", None)
@@ -104,10 +104,10 @@ def log_sample_images(logger, img_batch: torch.Tensor, step: int, max_images: in
 
 
 def log_embedding_histogram(logger, pooled: torch.Tensor, step: int, key: str = "backbone/embedding_hist"):
-    """pooled: (N, D) — un istogramma aggregato dei valori dell'embedding
+    """pooled: (N, D) — un istogramma aggregato dei values dell'embedding
     (non un embedding projector completo: costo/complessita' non giustificati
     ora — coerente con 'non overengineering'). Utile come canary visivo in
-    aggiunta alle statistiche scalari gia' in backbone_health()."""
+    aggiunta alle statistiche scalari already in backbone_health()."""
     wandb_run = getattr(logger, "wandb", None)
     if wandb_run is None:
         return
@@ -116,42 +116,42 @@ def log_embedding_histogram(logger, pooled: torch.Tensor, step: int, key: str = 
 
 
 # --------------------------------------------------------------------------- #
-# D. Diagnostica violazione limiti giunto — slice CONFERMATO, offset da compilare
+# D. Diagnostica violazione joint limits — slice CONFERMATO, offset TO COMPLETE
 # --------------------------------------------------------------------------- #
 # Riuso diretto di ArmSafetyClamp/ARM_JOINT_ORDER da safety.py (stesso file
-# gia' usato in training_hooks.py per il DAgger+BC). Qui NON si clampano le
-# azioni (ACT offline non controlla nulla in tempo reale, e' regressione pura)
-# — si usa SOLO come diagnostica: quante volte la policy PREDICE un target
-# fuori dai limiti hard, sui 9 canali action gia' regressi.
+# already used in training_hooks.py for the DAgger+BC). Qui NON si clampano le
+# azioni (ACT offline non controlla nulla in tempo real, and regressione pura)
+# — si usa only come diagnostica: quante volte la policy PREDICE un target
+# fuori dai limiti hard, sui 9 canali action already regressi.
 #
-# CONFERMATO da student_obs_cfg.py (STUDENT_OBS_SLICES): i 7 giunti braccio
+# CONFERMATO da student_obs_cfg.py (STUDENT_OBS_SLICES): i 7 giunti arm
 # dentro `observation.state` (36-dim) sono nello slice(0, 7).
 ARM_STATE_SLICE: slice | None = slice(0, 7)
 
-# ATTENZIONE — lo slice da solo non basta: il termine e' generato da
-# `base_mdp.joint_pos_rel`, cioe' e' RELATIVO al default pose dell'articolazione
+# warning — lo slice da only non basta: il termine and generato da
+# `base_mdp.joint_pos_rel`, that is and RELATIVO al default pose dell'articolazione
 # IsaacLab (q_rel = q_assoluto - q_default), NON l'angolo assoluto in radianti
 # che ArmSafetyClamp confronta coi limiti hard. Va sommato l'offset di default
-# PRIMA del clamp:  q_arm_assoluto = q_rel + ARM_JOINT_DEFAULT_OFFSET.
-# Questa pipeline e' offline (nessun env IsaacLab live da cui leggerlo qui) —
+# previously del clamp:  q_arm_assoluto = q_rel + ARM_JOINT_DEFAULT_OFFSET.
+# this pipeline and offline (no env IsaacLab live da cui leggerlo qui) —
 # va recuperato UNA VOLTA da una sessione Isaac Lab viva:
 #     names = env.scene["robot"].data.joint_names
 #     ids = [names.index(n) for n in ARM_JOINT_ORDER]   # ARM_JOINT_ORDER da safety.py
 #     env.scene["robot"].data.default_joint_pos[0, ids].tolist()
-# e hardcodato qui sotto. Lasciato a None: il diagnostic resta disattivato
+# e hardcodato qui below. Lasciato a None: il diagnostic remains disattivato
 # (ritorna {}) finche' non lo confermi — sommare uno zero implicito darebbe
-# violazioni false o mancate, silenziosamente. Non e' bloccante per il
-# training: il resto della pipeline funziona identico con questo a None.
-ARM_JOINT_DEFAULT_OFFSET: torch.Tensor | None = None  # <-- da compilare, shape (7,) rad
+# violazioni false o mancate, silenziosamente. Non and bloccante for the
+# training: il resto of the pipeline works identico con this a None.
+ARM_JOINT_DEFAULT_OFFSET: torch.Tensor | None = None  # <-- TO COMPLETE, shape (7,) rad
 
 
 def joint_limit_diagnostic(pred_action_raw: torch.Tensor, state_raw: torch.Tensor) -> dict[str, float]:
     """pred_action_raw: (N, 9) azione predetta in unita' fisiche (post-process).
     state_raw: (N, 36) osservazione di stato in unita' fisiche (joint_pos_rel
-    per il blocco braccio — vedi nota sopra sull'offset).
+    for the blocco arm — vedi Note above sull'offset).
 
-    Ritorna {} (no-op) se ARM_JOINT_DEFAULT_OFFSET non e' stato compilato —
-    lo slice da solo non rende l'offset corretto."""
+    Ritorna {} (no-op) se ARM_JOINT_DEFAULT_OFFSET non and stato compilato —
+    lo slice da only non rende l'offset corrected."""
     if ARM_STATE_SLICE is None or ARM_JOINT_DEFAULT_OFFSET is None:
         return {}
     from safety import ArmSafetyClamp  # riuso diretto, stesso file del DAgger+BC
@@ -167,28 +167,28 @@ def joint_limit_diagnostic(pred_action_raw: torch.Tensor, state_raw: torch.Tenso
 # --------------------------------------------------------------------------- #
 # H. Fallback per dataset_to_policy_features — l'import ufficiale
 #    (lerobot.datasets.feature_utils.dataset_to_policy_features) non esiste
-#    in tutte le versioni/build di lerobot (si e' spostata/rinominata fra
-#    release). Usato SOLO se l'import diretto fallisce — vedi il blocco
+#    in all le versioni/build di lerobot (si and spostata/rinominata fra
+#    release). used only se l'import diretto fallisce — vedi il blocco
 #    try/except in train_act_resnet18_pipeline.py e quick_check_env.py.
-#    RICOSTRUZIONE, non copia del sorgente originale — DA VERIFICARE contro
-#    il comportamento reale se la funzione ufficiale viene poi ritrovata
-#    altrove nel pacchetto (preferisci sempre quella).
+#    RICOSTRUZIONE, non copia del sorgente originale — TO VERIFY contro
+#    il comportamento real se la funzione ufficiale viene poi ritrovata
+#    altrove in the pacchetto (preferisci sempre quella).
 # --------------------------------------------------------------------------- #
 def dataset_to_policy_features_fallback(features: dict) -> dict:
     """Mappa `dataset_metadata.features` (dict grezzo, chiavi tipo
-    'observation.image'/'observation.state'/'action') nel formato
+    'observation.image'/'observation.state'/'action') in the formato
     {chiave: PolicyFeature(type=FeatureType.X, shape=...)} atteso da
-    ACTConfig. Mappatura per NOME chiave (piu' affidabile del dtype, che
-    puo' essere 'video' o 'image' a seconda della versione dataset):
+    ACTConfig. Mappatura per name chiave (more affidabile del dtype, che
+    puo' essere 'video' o 'image' a seconda of the versione dataset):
       - 'action'                         -> FeatureType.ACTION
       - 'observation.image*' / dtype video/image -> FeatureType.VISUAL
       - tutto il resto (es. observation.state)    -> FeatureType.STATE
     """
     from lerobot.configs.types import FeatureType, PolicyFeature
 
-    # Colonne di bookkeeping del dataset LeRobot — MAI feature del modello,
-    # anche se compaiono in dataset_metadata.features. Il bug osservato:
-    # senza questa esclusione finivano dentro input_features come se fossero
+    # Colonne di bookkeeping del dataset LeRobot — MAI feature del model,
+    # also se compaiono in dataset_metadata.features. Il bug osservato:
+    # without this esclusione finivano dentro input_features come se fossero
     # stato del robot (timestamp/indici trattati come dimensioni continue).
     _BOOKKEEPING_KEYS = {"timestamp", "frame_index", "episode_index", "index", "task_index", "task"}
 
@@ -208,18 +208,18 @@ def dataset_to_policy_features_fallback(features: dict) -> dict:
 
 
 # --------------------------------------------------------------------------- #
-# E. Plot curve Optuna — salvati su disco, chiamare UNA VOLTA a fine study
+# E. Plot curve Optuna — saved su disco, chiamare UNA VOLTA a fine study
 # --------------------------------------------------------------------------- #
 def save_optuna_plots(study, out_dir) -> None:
-    """Salva i plot tipici di Optuna come PNG (backend matplotlib — nessuna
-    dipendenza plotly/kaleido aggiuntiva). Chiamare una sola volta dopo
+    """save i plot tipici di Optuna come PNG (backend matplotlib — no
+    dipendenza plotly/kaleido aggiuntiva). Chiamare a single volta after
     `study.optimize()`, non per trial.
 
-    DA VERIFICARE: alcuni plot (param_importances, parallel_coordinate)
-    richiedono piu' trial COMPLETE e piu' iperparametri variabili — con
+    TO VERIFY: alcuni plot (param_importances, parallel_coordinate)
+    richiedono more trial COMPLETE e more iperparametri variabili — con
     N_TRIALS=15 va bene, ma se molti trial finiscono PRUNED alcuni plot
-    possono fallire: ogni chiamata e' avvolta in try/except per non bloccare
-    la pipeline per un plot diagnostico opzionale."""
+    possono fallire: ogni chiamata and avvolta in try/except per non bloccare
+    la pipeline per un plot diagnostico optional."""
     from pathlib import Path as _Path
 
     out_dir = _Path(out_dir)
@@ -246,19 +246,19 @@ def save_optuna_plots(study, out_dir) -> None:
 
 # --------------------------------------------------------------------------- #
 # F. Visualizzazione backbone — feature map ResNet18 + PCA embedding
-#    Solo nel retrain finale, stesso intervallo delle immagini campione —
-#    per capire DOVE/COME il backbone guarda l'input, non solo statistiche
+#    only in the retrain finale, stesso intervallo of the immagini campione —
+#    per capire where/COME il backbone guarda l'input, non only statistiche
 #    scalari (backbone_health) o istogramma aggregato (log_embedding_histogram).
 # --------------------------------------------------------------------------- #
 def plot_backbone_feature_map(img_batch: torch.Tensor, raw_feat: torch.Tensor,
                                out_path, max_images: int = 4) -> None:
     """img_batch: (N,C,H,W) in [0,1]. raw_feat: (N,C',H',W') — output GREZZO
-    del backbone PRIMA del pooling (BackboneFeatureHook.raw(), non .pooled()).
+    del backbone previously del pooling (BackboneFeatureHook.raw(), non .pooled()).
 
     Media sui canali -> heatmap spaziale, upsample a (H,W), overlay
-    sull'input. Stesso spirito "Grad-CAM-lite" gia' usato per DINOv3
+    sull'input. Stesso spirito "Grad-CAM-lite" already used per DINOv3
     (diario_ispezione_dinov3): qualitativo, non una metrica quantitativa —
-    mostra DOVE il backbone attiva, non quanto bene lo fa."""
+    mostra where il backbone attiva, non quanto bene lo fa."""
     import matplotlib.pyplot as plt
     import torch.nn.functional as F
 
@@ -305,18 +305,18 @@ def plot_embedding_pca(pooled: torch.Tensor, out_path) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# G. Versioni Plotly (interattive) degli stessi plot — stessi dati, resa
-#    piu' "accattivante"/esplorabile (zoom, hover). Salvate come .html, NON
-#    richiedono kaleido (che serve solo per l'export PNG statico, qui non
+# G. Versioni Plotly (interattive) of the stessi plot — stessi data, resa
+#    more "accattivante"/esplorabile (zoom, hover). Salvate come .html, NON
+#    richiedono kaleido (che serve only per l'export PNG statico, qui non
 #    attivato apposta — dipendenza pesante/fragile non necessaria: l'HTML
-#    basta per esplorare i risultati offline o embeddarlo in wandb).
+#    basta per esplorare i results offline o embeddarlo in wandb).
 #    Richiede `pip install plotly` — import guardato: se assente, no-op con
 #    warning, la pipeline prosegue con le sole versioni matplotlib.
 # --------------------------------------------------------------------------- #
 def save_optuna_plots_plotly(study, out_dir) -> None:
     """Stessi 4 plot di save_optuna_plots(), backend Optuna nativo Plotly
     (`optuna.visualization`, non `.matplotlib`) — stesse funzioni, stessi nomi,
-    nessuna logica di plotting reimplementata a mano."""
+    no logica di plotting reimplementata a hand."""
     from pathlib import Path as _Path
 
     out_dir = _Path(out_dir)

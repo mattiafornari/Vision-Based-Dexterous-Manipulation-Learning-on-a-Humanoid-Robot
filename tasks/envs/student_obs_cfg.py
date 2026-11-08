@@ -1,12 +1,12 @@
 """
-student_obs_cfg.py — gruppi osservazione per la distillazione.
+student_obs_cfg.py — gruppi osservazione for the distillazione.
 
 Tre gruppi:
-  * `teacher`  = replica ESATTA della `PolicyCfg` v30 (49-dim). Non e' una nuova
-                 definizione: importa la classe originale, cosi' e' impossibile
-                 che divergano. Se diverge, il checkpoint teacher e' inservibile.
-  * `student`  = 36-dim, solo cio' che il robot reale puo' misurare (§3 del
-                 training plan). NIENTE `object_pos`/`object_quat`: e' la
+  * `teacher`  = replica ESATTA of the `PolicyCfg` v30 (49-dim). Non and una new
+                 definizione: importa la classe originale, cosi' and impossibile
+                 che divergano. Se diverge, il checkpoint teacher and inservibile.
+  * `student`  = 36-dim, only cio' che il robot real puo' misurare (§3 del
+                 training plan). NIENTE `object_pos`/`object_quat`: and la
                  visione a doverli sostituire — se restassero, la distillazione
                  imparerebbe a ignorare l'RGB (causal confusion garantita).
   * `vision`   = RGB grezzo (N, H, W, 3) uint8, non concatenato.
@@ -15,7 +15,7 @@ DIM CHECK
 ---------
     arm_joint_pos        7
     hand_dof_student     6   (non 12: i mimic intermediate/distal non esistono
-                              sul reale, ANGLE_ACT ne restituisce 6)
+                              on the real, ANGLE_ACT ne restituisce 6)
     fingertip_forces     5   (clamp 39.2 N = FORCE_ACT +/-4000 g * 9.80665/1000)
     hand_alpha           2
     actions              9
@@ -43,7 +43,7 @@ from isaaclab_tasks.manager_based.manipulation.pick_place import mdp as pickplac
 
 # --------------------------------------------------------------------------- #
 # Seam verso il package del teacher. Impostare G1_BASE_ENV_MODULE se il modulo
-# v30 non e' importabile con questo path (es. nel package `tasks.pickplace`).
+# v30 non and importabile con this path (es. in the package `tasks.pickplace`).
 # --------------------------------------------------------------------------- #
 _BASE_ENV_MODULE = os.environ.get(
     "G1_BASE_ENV_MODULE",
@@ -57,20 +57,20 @@ _FINGER_JOINTS = base_cfg._FINGER_JOINTS
 _THUMB_JOINTS = base_cfg._THUMB_JOINTS
 R = base_cfg.R
 
-# 6 DOF mano, ordine SIM: [index, middle, pinky, ring, thumb_yaw, thumb_pitch]
+# 6 DOF hand, ordine SIM: [index, middle, pinky, ring, thumb_yaw, thumb_pitch]
 #
 # >>> GOTCHA SIM-TO-REAL <<<
-# L'ordine dei registri ANGLE_ACT della RH56DFTP e'
+# L'ordine dei registri ANGLE_ACT of the RH56DFTP and
 #     [pinky, ring, middle, index, thumb_bend(pitch), thumb_rotation(yaw)]
-# cioe' NON questo. La permutazione va applicata in `deploy/real_state_provider`,
-# non qui: qui l'ordine deve restare quello sim, altrimenti si rompe la
-# coerenza con le reward e con il buffer RSI.
+# that is NON this. La permutazione va applicata in `deploy/real_state_provider`,
+# non qui: qui l'ordine deve restare that sim, altrimenti si rompe la
+# coerenza con le reward e with the buffer RSI.
 _STUDENT_HAND_JOINTS = _FINGER_JOINTS + _THUMB_JOINTS
 
 FINGERTIP_FORCE_CLAMP_N: float = 39.2      # 4000 g * 9.80665 / 1000
-# §7.3: il sensore reale ha bias statico (gravita' del dito) + rumore. Il teacher
+# §7.3: il sensore real ha bias statico (gravita' del dito) + rumore. Il teacher
 # usava +/-0.15 N (noise floor puro). Lo student vede +/-1.0 N per assorbire
-# anche il bias non modellato. Alzarlo oltre ~2 N rende `has_touched` inaffidabile.
+# also il bias non modellato. Alzarlo oltre ~2 N rende `has_touched` inaffidabile.
 FINGERTIP_FORCE_NOISE_N: float = 1.0
 
 _OPEN = base_cfg.FINGERS_OPEN + list(base_cfg.THUMB_OPEN)
@@ -93,10 +93,10 @@ def _hand_joint_ids(env) -> torch.Tensor:
 # Termini osservazione student
 # --------------------------------------------------------------------------- #
 def hand_dof_obs_student(env) -> torch.Tensor:
-    """6 DOF mano normalizzati in [0, 1] — omologo di ANGLE_ACT/1000.
+    """6 DOF hand normalizzati in [0, 1] — omologo di ANGLE_ACT/1000.
 
     Usa la posizione ASSOLUTA, non `joint_pos_rel`. `joint_pos_rel` coincide
-    con questa solo finche' `default_joint_pos` == posa OPEN: dipendenza
+    con this only finche' `default_joint_pos` == posa OPEN: dipendenza
     implicita e fragile, la rendiamo esplicita.
     """
     ids = _hand_joint_ids(env)
@@ -107,12 +107,12 @@ def hand_dof_obs_student(env) -> torch.Tensor:
 
 
 def fingertip_forces_obs_student(env) -> torch.Tensor:
-    """5 forze fingertip clampate al range del sensore reale (39.2 N)."""
+    """5 forze fingertip clampate al range del sensore real (39.2 N)."""
     return torch.stack(R.per_tip_force(env), dim=-1).clamp(min=0.0, max=FINGERTIP_FORCE_CLAMP_N)
 
 
 def rgb_obs(env, sensor_name: str = "head_cam") -> torch.Tensor:
-    """RGB grezzo (N, H, W, 3) uint8. Crop/resize/augment sono lato modello."""
+    """RGB grezzo (N, H, W, 3) uint8. Crop/resize/augment sono lato model."""
     return env.scene[sensor_name].data.output["rgb"]
 
 def eval_joint_pos(env) -> torch.Tensor:
@@ -137,8 +137,8 @@ def eval_root_ang_vel(env) -> torch.Tensor:
     return env.scene["robot"].data.root_ang_vel_w
 
 def eval_dummy_commands(env) -> torch.Tensor:
-    # Task fixed-base senza CommandManager: nessun comando reale da riportare.
-    # PolicyEvaluator richiede solo che il campo esista.
+    # Task fixed-base without CommandManager: no comando real da riportare.
+    # PolicyEvaluator richiede only che il campo esista.
     return torch.zeros(env.num_envs, 3, device=env.device)
 
 # --------------------------------------------------------------------------- #
@@ -146,7 +146,7 @@ def eval_dummy_commands(env) -> torch.Tensor:
 # --------------------------------------------------------------------------- #
 @configclass
 class StudentPolicyCfg(ObsGroup):
-    """36-dim. Ogni termine ha una controparte misurabile sul robot reale."""
+    """36-dim. Ogni termine ha una controparte misurabile on the robot real."""
 
     arm_joint_pos = ObsTerm(
         func=base_mdp.joint_pos_rel,
@@ -200,9 +200,9 @@ class StudentObservationsCfg:
 
     teacher: base_cfg.ObservationsCfg.PolicyCfg = base_cfg.ObservationsCfg.PolicyCfg()
     student: StudentPolicyCfg = StudentPolicyCfg()
-    policy: StudentPolicyCfg = StudentPolicyCfg()  # alias per RslRlVecEnvWrapper, che si aspetta sempre group_obs_dim["policy"]
+    policy: StudentPolicyCfg = StudentPolicyCfg()  # alias per RslRlVecEnvWrapper, che expects sempre group_obs_dim["policy"]
     vision: VisionCfg = VisionCfg()
-    # Il critic non serve in distillazione: rimosso per non pagare il costo
+    # Il critic non serve in distillazione: removed per non pagare il costo
     # dei termini privilegiati (object_vel, mass, friction) ad ogni step.
     eval: EvalCfg = EvalCfg()
 
@@ -221,8 +221,8 @@ STUDENT_OBS_SLICES: dict[str, slice] = {
 }
 STUDENT_OBS_DIM: int = 36
 
-# Blocchi gia' in scala [0, 1]: escluderli dal running normalizer (§2.1 tabella).
-# Normalizzarli due volte amplifica il rumore quando la varianza e' quasi nulla
+# Blocchi already in scala [0, 1]: escluderli dal running normalizer (§2.1 tabella).
+# Normalizzarli due volte amplifica il rumore when la varianza and quasi nulla
 # (es. `hand_alpha` costante a 0 nella fase di reach -> var ~ 0 -> divisione
 # instabile). La LayerNorm pre-head li ribilancia comunque.
 STUDENT_NORM_EXCLUDE: tuple[str, ...] = ("hand_dof", "hand_alpha")

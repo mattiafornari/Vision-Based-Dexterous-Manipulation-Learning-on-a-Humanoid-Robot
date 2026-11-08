@@ -2,11 +2,11 @@
 kl_ablation_dinov3_frozen_bs128_chunk10.py — mini-ablation DEDICATA E SEPARATA
 su kl_weight / kl_anneal_frac, per risolvere il collasso posteriore del VAE
 (vae/active_units_frac=0 confermato persistente in Fase 1 e Fase 2, con
-annealing gia' verificato funzionante — non un bug di lettura live/cache,
-vedi nota in fondo al file).
+annealing already verified funzionante — NOT un bug di lettura live/cache,
+vedi Note in fondo al file).
 
 ============================================================================
-POSIZIONE NELLA PIPELINE
+POSIZIONE in the PIPELINE
 ============================================================================
 Backbone/regime: DINOv3-frozen-bs128 (vincitore Fase 1).
 chunk_size: 10, FISSO (vincitore Fase 2: nrmse_mean=0.1874, contro 0.2403
@@ -14,38 +14,38 @@ di chunk_size=20 e 0.4226 di chunk_size=100 — vince nettamente, coerente
 con SERNF, l'unico paper citato su manipolazione dexterous).
 dropout / optimizer_lr / optimizer_weight_decay: FISSI ai best_params REALI
 del retrain finale di chunk_size=10 (Fase 2, confermati da wandb config del
-run vincitore) — vedi FIXED_HPARAMS sotto.
+run vincitore) — vedi FIXED_HPARAMS below.
 
-Questo file e' un esperimento A PARTE, prima di impostare lo spazio Optuna
+this file and un esperimento A PARTE, previously di impostare lo spazio Optuna
 di Fase 3 (train_act_dinov3_lora_pipeline_refine.py, ancora da riadattare
-a frozen/bs128/chunk_size=10) — non va dentro Fase 3, per lo stesso motivo
-di one-variable-at-a-time gia' applicato nel resto del progetto.
+a frozen/bs128/chunk_size=10) — NOT va dentro Fase 3, per lo stesso motivo
+di one-variable-at-a-time already applicato in the resto del progetto.
 
 ============================================================================
-WORKFLOW MATEMATICO — vedi risposta in chat per la versione discorsiva
+WORKFLOW MATEMATICO — vedi risposta in chat for the versione discorsiva
 ============================================================================
-Schedule di annealing (IDENTICO a kl_weight_at() gia' nel resto della
-pipeline, qui la variabile libera e' la coppia (beta, a) invece di essere
+Schedule di annealing (IDENTICO a kl_weight_at() already in the resto of the
+pipeline; here the free variable and pair (beta, a) are instead
 fissata):
     beta(t; beta, a) = beta * min(1, t / (a * T))
 
-Loss per trial (beta, a) — backbone frozen, un solo gruppo optimizer:
+Loss per trial (beta, a) — backbone frozen, un only gruppo optimizer:
     L(theta; beta, a) = L_recon(theta) + beta(t; beta, a) * KL(q_theta(z|x) || p(z))
 
 Active units (Burda et al. 2015), su un batch di validazione D_val:
     AU_i(beta, a) = Var_{x in D_val}[ mu_theta,i(x) ],  i = 1..d_z
     active_units_frac(beta, a) = (1/d_z) * sum_i 1[AU_i(beta, a) > eps],  eps=0.01
 
-Studio Optuna MULTI-OBIETTIVO (non singolo scalare, non grid — vedi
+Studio Optuna MULTI-goal (NOT singolo scalare, NOT grid — vedi
 motivazione "grid vs Bayesian" in chat, verificata in letteratura):
     directions = ["maximize", "minimize"]
     objective(beta, a) -> (active_units_frac(beta, a), nrmse_mean(beta, a))
 
-Selezione finale, SOLO fra i trial che risolvono il collasso:
+Selezione finale, only fra i trial che risolvono il collasso:
     S = { (beta, a) in trial pool : active_units_frac(beta, a) > 0 }
     (beta*, a*) = argmin_{(beta,a) in S} nrmse_mean(beta, a)
-Se S e' vuoto: collasso non risolvibile in questo range con solo
-annealing — si documenta come limite noto (vedi fondo file), non si
+Se S and vuoto: collasso NOT risolvibile in this range con only
+annealing — si documenta come limite noto (vedi fondo file), NOT si
 insiste oltre il budget previsto.
 ============================================================================
 """
@@ -80,12 +80,12 @@ from lerobot.policies.act.modeling_act import ACTPolicy
 from lerobot.policies.factory import make_pre_post_processors
 
 from misc import set_seed, make_logger
-# NOTA: vae_posterior_diagnostics non risulta nella copia di metrics.py che
-# ho in project knowledge (probabilmente disallineata da quella reale sul
-# tuo workspace, dove pero' e' gia' usata con successo nei due script di
-# Fase 1/2) — riuso l'import cosi' com'era li', NON reimplemento la
-# funzione: se questo import fallisce sul tuo sistema, e' un segnale che
-# la tua copia locale di metrics.py e' diversa da quella attesa, dimmelo.
+# Note: vae_posterior_diagnostics NOT risulta in the copia di metrics.py che
+# ho in project knowledge (probabilmente disallineata da quella real on the
+# tuo workspace, where pero' and already used con success nei due script di
+# Fase 1/2) — riuso l'import cosi' com'era li', NOT reimplemento la
+# funzione: se this import fallisce on the tuo sistema, and un segnale che
+# la tua copia locale di metrics.py and diversa da quella attesa, dimmelo.
 from metrics import regression_metrics, capture_preclip_norm, vae_posterior_diagnostics
 from backbone import DinoV3ConvNextBackbone, backbone_health
 from act_offline_metrics import (
@@ -105,7 +105,7 @@ OUTPUT_DIR = Path("/workspace/runs/act_dinov3_frozen_bs128_chunk10_kl_ablation")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 WANDB_PROJECT = "g1-act-dinov3-frozen-bs128-chunk10-kl-ablation"
 
-CHUNK_SIZE = 10   # FISSO — vincitore Fase 2, non un iperparametro qui.
+CHUNK_SIZE = 10   # FISSO — vincitore Fase 2, NOT un iperparametro here.
 N_ACTION_STEPS = min(100, CHUNK_SIZE)  # stesso fix del bug di Fase 2.
 
 # FIXED_HPARAMS — best_params REALI del retrain finale chunk_size=10
@@ -128,19 +128,19 @@ MAX_GRAD_NORM = 1.0
 VAL_EPISODE_FRACTION = 0.11
 SEED = 42
 
-# Budget CORTO — deliberato, e' uno screening di fattibilita' (collassa /
-# non collassa), non un training completo. Un solo eval, a fine trial.
+# Budget CORTO — deliberato, and uno screening di fattibilita' (collassa /
+# NOT collassa), NOT un training completo. Un only eval, a fine trial.
 N_STEPS = 3_000
-EVAL_EVERY = N_STEPS  # un solo eval, a fine trial — coerente col budget corto.
+EVAL_EVERY = N_STEPS  # un only eval, a fine trial — coerente col budget corto.
 METRICS_INTERVAL = 250   # granularita' fine per catturare active_units_frac
-                          # anche se collassa presto (visto gia' entro 1k
+                          # also se collassa presto (visto already entro 1k
                           # step negli screening precedenti).
 PRINT_INTERVAL = 250
-WARMUP_STEPS = 50   # proporzionalmente piu' corto di Fase 2 (125/9000):
+WARMUP_STEPS = 50   # proporzionalmente more corto di Fase 2 (125/9000):
                      # stesso rapporto ~1.7% del budget totale.
 MIN_LR_RATIO = 0.05
 
-BATCH_SIZE = 128   # invariato — stesso regime del vincitore Fase 1/2.
+BATCH_SIZE = 128   # unchanged — stesso regime del vincitore Fase 1/2.
 NUM_WORKERS = 4
 PREFETCH_FACTOR = 4
 
@@ -149,11 +149,11 @@ AMP_DTYPE = torch.bfloat16
 USE_AUGMENTATION = True
 
 N_TRIALS = 18   # 2 dimensioni, budget corto per trial — copertura adeguata
-                 # per uno studio multi-obiettivo TPE su uno spazio 2D.
+                 # per uno studio multi-goal TPE su uno spazio 2D.
 
 # Spazio di ricerca — range ABBASSATO deliberatamente rispetto a Fase 2
 # (1-20): il target confermato li' (~7.7, dentro quel range) collassa
-# comunque. Qui si esplora la regione sotto quella soglia.
+# comunque. here si esplora la regione below quella soglia.
 KL_WEIGHT_RANGE = (1e-3, 2.0)     # log-scale
 KL_ANNEAL_FRAC_RANGE = (0.1, 0.9)
 
@@ -165,8 +165,8 @@ class KillCriteriaTriggered(Exception):
 
 
 # ============================================================================
-# KL annealing — IDENTICO a kl_weight_at() del resto della pipeline. Qui
-# beta e anneal_frac sono le variabili libere dello studio, non costanti.
+# KL annealing — IDENTICO a kl_weight_at() del resto of the pipeline. here
+# beta e anneal_frac sono le variabili libere of the studio, NOT costanti.
 # ============================================================================
 def kl_weight_at(step: int, total_steps: int, target: float, anneal_frac: float) -> float:
     anneal_steps = max(1, int(total_steps * anneal_frac))
@@ -177,8 +177,8 @@ def kl_weight_at(step: int, total_steps: int, target: float, anneal_frac: float)
 
 # ============================================================================
 # Backbone DINOv3 — COPIA FEDELE di DinoV3BackboneAdapter (Fase 1/2, vedi
-# train_act_dinov3_frozen_pipeline_bs128.py). Nessuna modifica qui: il
-# backbone non e' la variabile di questo esperimento.
+# train_act_dinov3_frozen_pipeline_bs128.py). no change here: the
+# backbone NOT and la variable for this experiment.
 # ============================================================================
 DINOV3_INPUT_SIZE = 224
 RESNET18_OUT_CHANNELS = 512
@@ -308,7 +308,7 @@ def build_policy(kl_weight_target: float) -> ACTConfig:
         kl_weight=kl_weight_target,
         optimizer_lr=FIXED_HPARAMS["optimizer_lr"],
         optimizer_weight_decay=FIXED_HPARAMS["optimizer_weight_decay"],
-        optimizer_lr_backbone=0.0,   # inutilizzato — un solo gruppo, backbone frozen.
+        optimizer_lr_backbone=0.0,   # inutilizzato — un only gruppo, backbone frozen.
     )
 
 
@@ -376,7 +376,7 @@ def evaluate(policy: ACTPolicy, val_loader: DataLoader, preprocessor, postproces
 
 # ============================================================================
 # Training di UN trial — beta (kl_weight target) e anneal_frac liberi,
-# tutto il resto FISSO. Ritorna (active_units_frac_finale, nrmse_mean_finale).
+# everything il resto FISSO. Ritorna (active_units_frac_finale, nrmse_mean_finale).
 # ============================================================================
 def run_trial(kl_weight_target: float, kl_anneal_frac: float, train_ds, val_ds,
               device: torch.device, run_name: str) -> tuple[float, float]:
@@ -504,7 +504,7 @@ def run_trial(kl_weight_target: float, kl_anneal_frac: float, train_ds, val_ds,
 
 
 # ============================================================================
-# Optuna objective — MULTI-OBIETTIVO: (maximize active_units_frac,
+# Optuna objective — MULTI-goal: (maximize active_units_frac,
 # minimize nrmse_mean). Vedi motivazione "grid vs Bayesian" in chat.
 # ============================================================================
 def objective(trial: optuna.Trial, train_ds, val_ds, device):
@@ -564,7 +564,7 @@ def main():
     else:
         study.optimize(lambda t: objective(t, train_ds, val_ds, device), n_trials=N_TRIALS - n_complete)
 
-    # --- Selezione: SOLO fra i trial che risolvono il collasso ---
+    # --- Selezione: only fra i trial che risolvono il collasso ---
     solved = [t for t in study.trials if t.state.name == "COMPLETE" and t.values is not None
               and t.values[0] > 0.0]
     all_results = [
@@ -618,15 +618,15 @@ if __name__ == "__main__":
     main()
 
 # ============================================================================
-# NOTA DI METODO — collasso posteriore VAE, cronologia della diagnosi
+# Note DI METODO — collasso posteriore VAE, cronologia of the diagnosi
 # ============================================================================
-# Confermato NON essere un bug di lettura live/cache di cfg.kl_weight:
-# train/kl_weight_current rampa correttamente da 0 al target nei run di
-# Fase 2 (verificato via screenshot wandb), quindi l'annealing e' applicato
-# davvero — il collasso persiste comunque perche' il TARGET raggiunto
+# Confermato NOT essere un bug di lettura live/cache di cfg.kl_weight:
+# train/kl_weight_current rampa correctly da 0 al target nei run di
+# Fase 2 (verified via screenshot wandb), therefore l'annealing and applicato
+# davvero — il collasso persiste comunque because' il TARGET raggiunto
 # (~7.7, dentro il range Optuna 1-20 di Fase 2) e' troppo alto per questo
-# task/architettura. Questo file testa se un target piu' basso risolve il
-# problema. Se anche qui S (vedi docstring in testa) risulta vuoto, il
-# collasso non e' risolvibile con solo annealing su kl_weight — servirebbe
-# free-bits o un vincolo diverso sulla loss, fuori dallo scope di questa
+# task/architettura. this file testa se un target more basso risolve il
+# problema. Se also here S (vedi docstring in testa) risulta vuoto, il
+# collasso NOT and risolvibile con only annealing su kl_weight — servirebbe
+# free-bits o un vincolo diverso on the loss, fuori from the scope di this
 # ablation.

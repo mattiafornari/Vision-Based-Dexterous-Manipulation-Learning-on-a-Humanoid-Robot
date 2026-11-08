@@ -1,54 +1,54 @@
 """
 pickplace_eval_metrics.py — collector di metriche custom domain-specific per
 la valutazione del teacher G1 + Inspire RH56DFTP (pick&place unimanuale),
-pensato per essere usato ALL'INTERNO del loop di `eval_teacher_pickplace.py`
-(fork di `scripts/eval.py` di WBC-AGILE — v. EVAL_TEACHER_PATCH.md).
+pensato per essere used ALL'INTERNO del loop of `eval_teacher_pickplace.py`
+(fork of `scripts/eval.py` di WBC-AGILE — v. EVAL_TEACHER_PATCH.md).
 
 PRINCIPIO GUIDA
 ---------------
-Riuso 1:1 delle funzioni booleane/continue già definite e validate in
+Riuso 1:1 of the funzioni booleane/continue already definite e validate in
 `rewards_viral_v26.py` (m_near, has_touched, m_thumb_grasp, m_lift, m_release,
 success, grip, per_tip_force, tip_sdf, grasp_center, rsi_mode) come criteri
-di fase. Zero soglie nuove inventate: i criteri di successo-per-fase usati
-qui sono ESATTAMENTE quelli su cui la policy è stata ottimizzata (le stesse
-metriche 1e-3/1e-2 già loggate su TensorBoard durante il training), quindi
-non c'è drift tra "cosa il teacher ha imparato" e "cosa misuriamo qui".
+di fase. Zero soglie nuove inventate: i criteri di success-per-fase usati
+here sono ESATTAMENTE quelli su cui la policy is stata ottimizzata (le stesse
+metriche 1e-3/1e-2 already loggate su TensorBoard durante il training), therefore
+NOT c'is drift tra "cosa il teacher ha imparato" e "cosa misuriamo here".
 
-NOTE — confermate contro il dump di configurazione reale dell'ambiente
+NOTE — confermate contro il dump di configuration real dell'ambiente
 ------------------------------------------------------------------------
 1. Modulo reward: `rewards_viral_v26.py`, import in
    `pickplace_g1_inspireftp_flat_env_cfg_new.py` riga 71
-   (`from . import rewards_viral_v26 as R`). Confermato anche via dump di
-   configurazione (tutti i `RewardsCfg.func` puntano a questo modulo).
-2. Costanti di geometria — CONFERMATE dal dump di config reale (non più
+   (`from . import rewards_viral_v26 as R`). Confermato also via dump di
+   configuration (all i `RewardsCfg.func` puntano a this modulo).
+2. Costanti di geometria — CONFERMATE dal dump di config real (NOT more
    ipotesi): `TABLE_REF_Z=0.72`, `CONTAINER_POS=(0.071, 0.526, 0.756)`
    (3-tupla x,y,z_in), `Z_IN=0.756`, `INNER_R=0.09`. Sono ESATTAMENTE i
-   parametri con cui sono configurati a runtime `success`, `m_lift`,
-   `m_release`, `m_near`, `m_thumb_grasp`, `has_touched`, `lean` — cioè
-   tutte le funzioni usate da questo collector. Non vanno mai prese dai
+   parametri con cui sono configurati at runtime `success`, `m_lift`,
+   `m_release`, `m_near`, `m_thumb_grasp`, `has_touched`, `lean` — that is
+   all le funzioni usate da this collector. NOT vanno mai prese dai
    default interni al modulo `rewards_viral_v26.py`, che sono STALE
    (`Z_IN=0.728`, `INNER_R=0.08`, `GOAL_XY=(0.035,0.420)`): quei default
    sono tuttora usati dal reward `place` (peso 25 in `RewardsCfg`, diverso
-   da `success`!), MA `place()` non viene mai chiamata da questo
-   collector — l'inconsistenza nota tra `place`/`success` (v. resoconto
-   training §3.3/§10) non impatta le metriche qui calcolate.
-3. `robot.data.joint_pos_limits`: verifica se restituisce i limiti HARD
-   (da USD) o già scalati dal `soft_joint_pos_limit_factor=0.9`. Confronta
-   il valore letto per `left_wrist_pitch_joint` con la tabella G1
+   da `success`!), MA `place()` NOT viene mai chiamata da this
+   collector — l'inconsistenza Note tra `place`/`success` (v. resoconto
+   training §3.3/§10) NOT impatta le metriche here calcolate.
+3. `robot.data.joint_pos_limits`: check se restituisce i limiti HARD
+   (da USD) o already scalati dal `soft_joint_pos_limit_factor=0.9`. Confronta
+   il value letto per `left_wrist_pitch_joint` with the tabella G1
    (±1.614429558 rad): se leggi ±1.453 (=1.614×0.9) stai leggendo i soft
-   limits, non gli hard — in tal caso sostituisci con i valori hard-coded
-   dalla tabella del produttore o con `robot.root_physx_view.get_dof_limits()`.
+   limits, NOT gli hard — in tal caso sostituisci con i values hard-coded
+   from the tabella del produttore o con `robot.root_physx_view.get_dof_limits()`.
 4. Termination breakdown: si assume che `extras["time_outs"]` (convenzione
    standard IsaacLab/RSL-RL) distingua `time_out` da `object_dropping` (le
    uniche due terminazioni in `TerminationsCfg`, entrambe `termination_type:
-   neutral`, confermato dal dump). Se il fork AGILE non espone questa
-   chiave, il breakdown fallback marca tutto come "unknown" e stampa un
-   warning una tantum — non blocca la raccolta delle altre metriche.
-5. Coppia applicata (`applied_torque`, post-clip PhysX) loggata per giunto,
+   neutral`, confermato dal dump). Se il fork AGILE NOT espone this
+   chiave, il breakdown fallback marca everything come "unknown" e stampa un
+   warning once — NOT blocca la raccolta of the altre metriche.
+5. Applied torque (`applied_torque`, post-clip PhysX) loggata per joint,
    per gruppo, con confronto diretto a `effort_limit_sim` letto live
-   dall'attuatore — verifica se il ceiling vincola mai il comando reale
-   (v. discussione sim2real: 300 N·m generico su 'arms' vs limiti reali
-   per-giunto ignoti, specie sul polso).
+   dall'attuatore — check se il ceiling vincola mai il comando real
+   (v. discussione sim2real: 300 N·m generico on 'arms' vs limiti reali
+   per-joint ignoti, specie on the polso).
 """
 
 from __future__ import annotations
@@ -64,8 +64,8 @@ import torch
 
 
 # =============================================================================
-# Config geometria/joint-groups — SOLO valori di riferimento. Nello script
-# di eval, importare quelli VERI dal file env cfg (vedi warning §2 sopra).
+# Config geometria/joint-groups — only values di riferimento. Nello script
+# di eval, importare quelli VERI dal file env cfg (vedi warning §2 above).
 # =============================================================================
 @dataclass
 class PickPlaceEvalGeometry:
@@ -88,7 +88,7 @@ class JointGroup:
 # Collector
 # =============================================================================
 class PickPlaceMetricsCollector:
-    """Accumula metriche per-episodio e le aggrega a fine run.
+    """Accumula metriche per-episode e le aggrega a fine run.
 
     Uso previsto (dentro il loop di eval_teacher_pickplace.py):
 
@@ -145,8 +145,8 @@ class PickPlaceMetricsCollector:
             for g, ids in self.groups.items()
         }
 
-        # --- coppia applicata per giunto (post-clip PhysX): verifica se
-        # effort_limit_sim vincola mai il comando, per gruppo/giunto
+        # --- applied torque per joint (post-clip PhysX): check se
+        # effort_limit_sim vincola mai il comando, per gruppo/joint
         self.group_joint_names = {g.name: g.joint_names for g in joint_groups}
         self._torque_max = {
             g: torch.zeros(ids.numel(), device=device) for g, ids in self.groups.items()
@@ -155,7 +155,7 @@ class PickPlaceMetricsCollector:
             g: torch.zeros(ids.numel(), device=device) for g, ids in self.groups.items()
         }
         self._torque_steps = 0
-        # ceiling di riferimento letta live dall'attuatore (per il check % saturazione)
+        # ceiling di riferimento letta live dall'attuatore (for the check % saturazione)
         self._torque_ceiling = {}
         for g, ids in self.groups.items():
             actuator = None
@@ -172,7 +172,7 @@ class PickPlaceMetricsCollector:
 
         self._lift_sustain_steps = max(1, round(lift_sustain_s / dt))
 
-        # --- stato per-episodio (per-env)
+        # --- stato per-episode (per-env)
         self._ever = {p: torch.zeros(n, dtype=torch.bool, device=device) for p in self.PHASES}
         self._lift_run = torch.zeros(n, dtype=torch.long, device=device)   # step consecutivi con lift attivo
         self._step_count = torch.zeros(n, dtype=torch.long, device=device)
@@ -188,7 +188,7 @@ class PickPlaceMetricsCollector:
         self._act_hist = collections.deque(maxlen=3)
         self._vel_hist = {g: collections.deque(maxlen=3) for g in self.groups}
 
-        # --- accumulatori globali (streaming, non per-episodio: RMS su tutti gli step)
+        # --- accumulatori globali (streaming, NOT per-episode: RMS su all gli step)
         self._accel_sq_sum = {g: 0.0 for g in self.groups}
         self._jerk_sq_sum = {g: 0.0 for g in self.groups}
         self._motion_n = {g: 0 for g in self.groups}
@@ -198,7 +198,7 @@ class PickPlaceMetricsCollector:
         self._act_accel_sq_sum = 0.0
         self._act_n = 0
 
-        # --- output per-episodio
+        # --- output per-episode
         self.episodes: list[dict] = []
         self.num_episodes_done = 0
         self._t0 = time.time()
@@ -220,7 +220,7 @@ class PickPlaceMetricsCollector:
             self._act_accel_sq_sum += accel.pow(2).sum(dim=-1).mean().item()
 
     def step(self, dones: torch.Tensor, extras: dict):
-        """Chiamare ogni step, DOPO env.step()."""
+        """Chiamare ogni step, after env.step()."""
         env = self.raw
         R = self.R
         geo = self.geo
@@ -257,11 +257,11 @@ class PickPlaceMetricsCollector:
             grip_now = R.grip(env)
             self._grip_at_liftoff = torch.where(first_lift, grip_now, self._grip_at_liftoff)
 
-        # --- interpenetrazione fingertip (SDF negativo = dentro l'oggetto)
+        # --- interpenetrazione fingertip (SDF negativo = dentro l'object)
         sdf = R.tip_sdf(env, robot, obj)               # (n, 5)
         self._min_tip_sdf = torch.minimum(self._min_tip_sdf, sdf.amin(dim=-1))
 
-        # --- slip oggetto-mano dal primo lift in poi (baseline al primo lift)
+        # --- slip object-hand dal primo lift in poi (baseline al primo lift)
         gc = R.grasp_center(env, robot)                 # (n, 3)
         obj_pos = obj.data.root_pos_w
         offset = obj_pos - gc
@@ -275,16 +275,16 @@ class PickPlaceMetricsCollector:
         slip = (offset - self._lift_baseline_offset).norm(dim=-1)
         self._max_slip = torch.where(active, torch.maximum(self._max_slip, slip), self._max_slip)
 
-        # --- drop SUL TAVOLO dopo il lift (vero fallimento) — DISTINTO dalla
-        # discesa normale dentro il cesto (release rilascia sopra il target e
-        # lascia cadere gli ultimi cm per gravità: comportamento voluto, non
-        # un fallimento). La versione precedente controllava solo la quota Z
+        # --- drop on the TAVOLO after il lift (vero fallimento) — DISTINTO from the
+        # discesa normale dentro il cesto (release rilascia above il target e
+        # leaves cadere gli ultimi cm per gravità: comportamento voluto, NOT
+        # un fallimento). La versione precedente controllava only la quota Z
         # (vicino a table_ref_z), che NON basta a distinguere le due cose: un
-        # falso "drop" scattava anche per oggetti scesi correttamente verso il
-        # cesto, semplicemente perché la soglia Z non guardava la posizione
-        # orizzontale. Fix: richiede ANCHE che l'oggetto sia fuori dall'area
-        # del contenitore in XY (stesso raggio usato da success/m_release),
-        # non solo vicino in quota.
+        # false "drop" triggered also per objects descending correctly toward the
+        # cesto, semplicemente because la soglia Z NOT guardava la posizione
+        # orizzontale. Fix: richiede also che l'object sia fuori dall'area
+        # del container in XY (stesso raggio used da success/m_release),
+        # NOT only vicino in quota.
         obj_xy = obj.data.root_pos_w[:, :2] - env.scene.env_origins[:, :2]
         goal_xy = torch.tensor(geo.container_pos[:2], device=self.device)
         outside_container_xy = (obj_xy - goal_xy).norm(dim=-1) > geo.inner_r
@@ -293,7 +293,7 @@ class PickPlaceMetricsCollector:
             self._ever["lift"] & near_table_z & outside_container_xy & (~self._ever["success"])
         )
 
-        # --- motion quality + coppia applicata, per-gruppo di giunti
+        # --- motion quality + Applied torque, per-gruppo di giunti
         for g, ids in self.groups.items():
             vel = robot.data.joint_vel[:, ids]
             self._vel_hist[g].append(vel.clone())
@@ -319,7 +319,7 @@ class PickPlaceMetricsCollector:
         self._torque_steps += 1
         self._step_count += 1
 
-        # --- fine episodio: leggi dones, finalizza, resetta stato per quegli env
+        # --- fine episode: leggi dones, finalizza, resetta stato per quegli env
         done_ids = dones.nonzero(as_tuple=False).squeeze(-1)
         if done_ids.numel() > 0:
             time_outs = extras.get("time_outs", None)
@@ -349,7 +349,7 @@ class PickPlaceMetricsCollector:
                 "lift_sustained_2s": bool(self._ever["lift_sustained"][i]),
                 "release": bool(self._ever["release"][i]),
                 "success": success,
-                "dropped_after_lift": bool(self._dropped_after_lift[i]),  # vero drop SUL TAVOLO (fuori dal cesto), non discesa normale dentro il cesto
+                "dropped_after_lift": bool(self._dropped_after_lift[i]),  # vero drop on the TAVOLO (fuori dal cesto), NOT discesa normale dentro il cesto
                 "termination_cause": cause,
                 "cycle_time_s": (
                     self._success_step[i].item() * self.dt if success else None
@@ -417,7 +417,7 @@ class PickPlaceMetricsCollector:
                 "limit_violation_rate": self._limit_viol_count[g] / n_lim,
             }
 
-        # --- report coppia per-giunto (max/RMS assoluti + % del ceiling sim)
+        # --- per-joint torque report (max/RMS assoluti + % del ceiling sim)
         torque_report = {}
         for g in self.groups:
             n_t = max(1, self._torque_steps * self.num_envs)

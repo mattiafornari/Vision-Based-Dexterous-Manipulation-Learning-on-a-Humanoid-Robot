@@ -1,30 +1,30 @@
 """
-Reward pick-place G1 + Inspire RH56DFTP (mano SX) — v9.
+Reward pick-place G1 + Inspire RH56DFTP (hand SX) — v9.
 
-CAMBIAMENTI STRUTTURALI vs versioni precedenti:
+STRUCTURAL CHANGES FROM PREVIOUS VERSIONS:
 
-1) DISTANZA DALLA SUPERFICIE, non dal centro.
-   Il cubo ha semi-lato 47.5 mm. Ogni soglia "distanza fingertip <-> centro
-   oggetto < 40 mm" e' geometricamente impossibile: una soglia del genere
-   e' identicamente zero e qualsiasi gate che la usa non scatta mai.
-   Qui si usa la SDF esterna del box: 0 = contatto geometrico.
+1) DISTANZA DALLA SUPERFICIE, not dal center.
+   The cube has a half-side length of 47.5 mm. Any threshold "distanza fingertip <-> center
+   object < 40 mm" is geometrically impossible: a threshold of the genere
+   is identically zero e qualsiasi gate che la usa not activates mai.
+   The external box SDF is used here: 0 = geometric contact.
 
 2) GRASP ADDITIVO.
-   prox (continuo, mai zero) + bonus di presa. Nessun prodotto di tre gate:
-   se uno va a zero il gradiente muore.
+   prox (continuous and never zero) + bonus of grasp. No product of three gates:
+   if one reaches zero, the gradient vanishes.
 
-3) GATE SUL LIFT DURO E BASATO SU FORZA MISURATA.
-   E' l'unica cosa che impedisce il palm-scooping, quindi resta booleano
-   e usa force_matrix_w (filtrata sull'Object), non la prossimita'.
+3) GATE on the LIFT DURO E BASATO on force measured.
+   is the only mechanism that prevents palm scooping, quindi remains booleano
+   e usa force_matrix_w (filtrata sull'Object), not la prossimita'.
 
-4) METRICHE SEPARATE geometria / forza.
-   m_near  = >=3 dita vicine alla superficie
-   m_touch = >=3 dita con forza > soglia
-   Se m_near sale e m_touch resta zero -> problema FISICO (gains, effort
-   limit, mimic), non RL. Con una metrica sola questa distinzione si perde.
+4) METRICHE SEPARATE geometria / force.
+   m_near  = >=3 fingers near the surface
+   m_touch = >=3 fingers with force > threshold
+   if m_near sale e m_touch remains zero -> problema FISICO (gains, effort
+   limit, mimic), not RL. A single metric loses this distinction.
 
-5) NESSUN CURRICULUM. Pesi fissi dall'iter 0. Il gating e' STRUTTURALE
-   (dentro le reward), non temporale.
+5) NESSUN CURRICULUM. Pesi fissi from iteration 0. Il gating is STRUTTURALE
+   (inside le reward), not temporal.
 """
 
 from __future__ import annotations
@@ -35,10 +35,10 @@ from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils.math import quat_rotate_inverse
 
 # ---------------------------------------------------------------------------
-# Costanti geometriche — DEVONO combaciare con l'USD dell'oggetto.
-# Verifica con phase0_check.py.
+# Constants geometriche — must match with l'USD dell'object.
+# Verifica with phase0_check.py.
 # ---------------------------------------------------------------------------
-OBJ_HALF_EXTENT: float = 0.0475          # cubo 95 mm
+OBJ_HALF_EXTENT: float = 0.0475          # cube 95 mm
 FORCE_THRESHOLD: float = 0.25            # sopra il noise floor (sigma ~ 0.12 N)
 
 _FINGERTIP_BODY_NAMES = (
@@ -75,12 +75,12 @@ def fingertip_ids(env, robot) -> list[int]:
 # ===========================================================================
 
 def _surface_dist(env, robot, obj, half: float = OBJ_HALF_EXTENT) -> torch.Tensor:
-    """Distanza fingertip -> superficie del cubo, in frame oggetto (box SDF
-    esterno). Restituisce (N, 5). Zero = contatto geometrico.
+    """Distance fingertip -> superficie of the cube, in frame object (box SDF
+    external). Restituisce (N, 5). Zero = geometric contact.
 
-    Nota: l'origine dei body fingertip e' il GIUNTO, non il polpastrello.
-    Resta quindi un offset costante che va MISURATO (phase0_check.py) e
-    riassorbito in d_near, non stimato a occhio.
+    Nota: l'origine of the body fingertip is il GIUNTO, not il polpastrello.
+    remains quindi a offset costante che va measured (phase0_check.py) e
+    riassorbito in d_near, not stimato a occhio.
     """
     tip_ids = fingertip_ids(env, robot)
     p_tips = robot.data.body_pos_w[:, tip_ids, :]                     # (N,5,3)
@@ -92,7 +92,7 @@ def _surface_dist(env, robot, obj, half: float = OBJ_HALF_EXTENT) -> torch.Tenso
 
 
 def _grasp_center(env, robot) -> torch.Tensor:
-    """Centro dell'apertura di presa: midpoint fra pollice e (indice+medio)."""
+    """center dell'apertura of grasp: midpoint between the thumb and (index+middle)."""
     tip_ids = fingertip_ids(env, robot)
     p_tips = robot.data.body_pos_w[:, tip_ids, :]
     p_thumb = p_tips[:, 4, :]
@@ -101,7 +101,7 @@ def _grasp_center(env, robot) -> torch.Tensor:
 
 
 def _opposition(env, robot, p_obj: torch.Tensor) -> torch.Tensor:
-    """1 = oggetto geometricamente FRA pollice e (indice+medio). 0 = schiaffo."""
+    """1 = object is geometrically BETWEEN the thumb e (index+middle). 0 = schiaffo."""
     tip_ids = fingertip_ids(env, robot)
     p_tips = robot.data.body_pos_w[:, tip_ids, :]
     v_t = p_tips[:, 4, :] - p_obj
@@ -111,11 +111,11 @@ def _opposition(env, robot, p_obj: torch.Tensor) -> torch.Tensor:
 
 
 def _contact_count(env, force_threshold: float = FORCE_THRESHOLD) -> torch.Tensor:
-    """Numero di fingertip con forza SULL'OGGETTO sopra soglia.
+    """Numero of fingertip with force SULL'object above threshold.
 
-    force_matrix_w e' filtrata sul solo Object: esclude tavolo e self-collision.
-    Servono 5 ContactSensor separati (IsaacLab #2856: il regex-sensor unico
-    lascia force_matrix_w = None).
+    force_matrix_w is filtered to the object only: esclude tavolo e self-collision.
+    Five separate ContactSensors are required (IsaacLab #2856: il regex-sensor single
+    leaves force_matrix_w = None).
     """
     cc = torch.zeros(env.num_envs, device=env.device)
     for s in _FINGERTIP_SENSOR_NAMES:
@@ -129,11 +129,11 @@ def _contact_count(env, force_threshold: float = FORCE_THRESHOLD) -> torch.Tenso
     return cc
 
 def contact_count(env, force_threshold: float = FORCE_THRESHOLD) -> torch.Tensor:
-    """Numero di fingertip con forza SULL'OGGETTO sopra soglia.
+    """Numero of fingertip with force SULL'object above threshold.
 
-    force_matrix_w e' filtrata sul solo Object: esclude tavolo e self-collision.
-    Servono 5 ContactSensor separati (IsaacLab #2856: il regex-sensor unico
-    lascia force_matrix_w = None).
+    force_matrix_w is filtered to the object only: esclude tavolo e self-collision.
+    Five separate ContactSensors are required (IsaacLab #2856: il regex-sensor single
+    leaves force_matrix_w = None).
     """
     cc = torch.zeros(env.num_envs, device=env.device)
     for s in _FINGERTIP_SENSOR_NAMES:
@@ -148,16 +148,16 @@ def contact_count(env, force_threshold: float = FORCE_THRESHOLD) -> torch.Tensor
 
 
 def _alpha(env) -> torch.Tensor:
-    """Grado di chiusura EFFETTIVO della sinergia, in [0,1].
+    """Effective synergy closure, in [0,1].
 
-    Legge l'alpha post-rate-limit, non raw_actions. La differenza conta:
-    con lo slew-rate limit attivo la policy puo' comandare chiusura piena
-    mentre l'attuatore e' ancora a meta' corsa. Premiare l'intenzione invece
-    dell'esecuzione insegna al teacher che chiudere e' istantaneo, che e'
-    esattamente il comportamento non riproducibile sul robot reale.
+    Reads alpha after the rate limit, not raw_actions. The distinction matters:
+    with lo slew-rate limit active la policy puo' comandare closure piena
+    mentre l'actuator is ancora a meta' motion. rewarding l'intenzione invece
+    dell'execution insegna al teacher che chiudere is istantaneo, che is
+    esattamente il behavior that cannot be reproduced on the real robot.
 
-    Fallback su raw_actions per compatibilita' con i test unitari, che
-    usano un action term finto senza rate limiter.
+    Fallback on raw_actions for compatibilita' with i test unitari, che
+    use a mock action term without a rate limitr.
     """
     term = env.action_manager.get_term("hand_action")
     alpha = getattr(term, "alpha", None)
@@ -176,11 +176,11 @@ def reach_object(
     beta: float = 10.0,
     object_cfg: SceneEntityCfg = SceneEntityCfg("object"),
 ) -> torch.Tensor:
-    """exp(-beta * ||p_grasp_center - p_obj||^2). Guida grossolana.
+    """exp(-beta * ||p_grasp_center - p_obj||^2). Coarse guidance.
 
-    Con default_joint_pos = pregrasp questo termine parte gia' quasi saturo:
-    e' un ANCORAGGIO che impedisce alla policy di allontanarsi, non il
-    driver principale dell'apprendimento. Tienilo a peso basso.
+    with default_joint_pos = pre-grasp this termine parte already quasi saturo:
+    is a ANCORAGGIO che impedisce alla policy of allontanarsi, not il
+    main driver of learning. Tienilo a weight basso.
     """
     robot = env.scene["robot"]
     obj = env.scene[object_cfg.name]
@@ -197,13 +197,13 @@ def grasp_reward(
     w_prox: float = 0.3,
     w_touch: float = 0.7,
 ) -> torch.Tensor:
-    """ADDITIVA: prossimita' continua + presa reale.
+    """ADDITIVA: prossimita' continuous + grasp real.
 
-      prox  = mean_k exp(-beta * sd_k^2)        continuo, mai zero
+      prox  = mean_k exp(-beta * sd_k^2)        continuous and never zero
       touch = (n_contatti / 5) * opposizione * alpha
 
-    Il termine prox non si azzera mai -> gradiente sempre presente.
-    Il termine touch e' il bonus discreto che PPO deve scoprire.
+    Il termine prox not si azzera mai -> a gradient is always present.
+    Il termine touch is il bonus discreto che PPO must scoprire.
     """
     robot = env.scene["robot"]
     obj = env.scene[object_cfg.name]
@@ -212,7 +212,7 @@ def grasp_reward(
     sd = _surface_dist(env, robot, obj)
     prox = torch.exp(-beta * sd.pow(2)).mean(dim=-1)
 
-    touch = (_contact_count(env, force_threshold) / 5.0) \
+    touch = (_contact_count(env, force_threshold) / 5.0)\
         * _opposition(env, robot, p_obj) * _alpha(env)
 
     return w_prox * prox + w_touch * touch
@@ -228,10 +228,10 @@ def lift_reward(
 ) -> torch.Tensor:
     """clip(z_obj - z_table, 0, max_lift) * 1[n_contatti >= min_contacts].
 
-    Il gate resta DURO e su forza misurata: e' l'unica difesa contro il
-    palm-scooping (spingere l'oggetto sul bordo del tavolo e sollevarlo
-    con il palmo senza mai afferrarlo). Il clip toglie l'incentivo a
-    lanciare l'oggetto in aria.
+    Il gate remains DURO e on force measured: is l'unica difesa contro il
+    palm-scooping (spingere l'object on the rim of the tavolo e raisesrlo
+    with il palmo without mai afferrarlo). Il clip toglie l'incentivo a
+    lanciare l'object in aria.
     """
     obj = env.scene[object_cfg.name]
     h = torch.clamp(obj.data.root_pos_w[:, 2] - table_z, min=0.0, max=max_lift)
@@ -249,9 +249,9 @@ def place_reward(
 ) -> torch.Tensor:
     """exp(-beta * ||p_obj_xy - p_container_xy||^2) * frazione_di_lift.
 
-    Gate CONTINUO sul lift (non booleano): senza, c'e' una dead zone fra
-    "sollevato ma non abbastanza" e "sollevato" in cui il gradiente sparisce.
-    Solo XY nella distanza: la componente Z la gestisce il gate.
+    Gate CONTINUO on the lift (not booleano): without, c'is a dead zone fra
+    "lifted ma not abbastanza" e "lifted" in cui il gradiente sparisce.
+    only XY nella distanza: la componente Z la gestisce il gate.
     """
     obj = env.scene[object_cfg.name]
     p = obj.data.root_pos_w
@@ -267,19 +267,19 @@ def joint_deviation_from_default_l1(
     env,
     asset_cfg: SceneEntityCfg,
 ) -> torch.Tensor:
-    """Somma di |q - q_default| sui giunti indicati.
+    """Somma of |q - q_default| sui giunti indicati.
 
-    Usata come PRIOR MORBIDO sul polso. Con default_joint_pos = pregrasp,
-    penalizza l'allontanamento dall'orientamento di presa calibrato senza
-    togliere il giunto dall'action space: se ruotare il polso serve
+    Usata as PRIOR MORBIDO on the polso. with default_joint_pos = pre-grasp,
+    penalizza l'allontanamento dall'orientamento of grasp calibrated without
+    togliere il joint dall'action space: if ruotare il polso needed
     (transport, rilascio), la policy lo fa comunque perche' il guadagno
-    su lift/place e' due ordini di grandezza sopra.
+    on lift/place is due ordini of grandezza above.
 
-    Deliberatamente NON gated per fase: un gate temporale qui riporterebbe
-    dentro esattamente il tipo di curriculum che ha fatto fallire il run 7.
+    Deliberatamente not gated for fase: a gate temporale qui riporterebbe
+    inside esattamente il tipo of curriculum che ha fatto fallire il run 7.
 
-    Implementata a mano invece di usare base_mdp.joint_deviation_l1 per non
-    dipendere dalla firma upstream, che e' cambiata fra le versioni.
+    Implemented locally instead of using base_mdp.joint_deviation_l1 for not
+    dipendere dalla firma upstream, che is cambiata fra le versioni.
     """
     asset = env.scene[asset_cfg.name]
     ids = asset_cfg.joint_ids
@@ -294,9 +294,9 @@ def release_reward(
     radius: float = 0.15,
     object_cfg: SceneEntityCfg = SceneEntityCfg("object"),
 ) -> torch.Tensor:
-    """Premia il RILASCIO sopra il container: senza questo la policy impara a
-    tenere l'oggetto per sempre (place_reward e' massima con l'oggetto in mano
-    sopra il contenitore)."""
+    """Rewards RELEASE above the container: without this la policy impara a
+    tenere l'object for sempre (place_reward is massima with l'object in hand
+    above il container)."""
     obj = env.scene[object_cfg.name]
     p = obj.data.root_pos_w
     goal = torch.tensor(container_pos, device=env.device)
@@ -307,8 +307,8 @@ def release_reward(
 
 
 # ===========================================================================
-# METRICHE (weight = 1e-3, solo trend in TensorBoard)
-# Geometria e forza SEPARATE: e' la diagnosi, non il segnale.
+# METRICHE (weight = 1e-3, trend only in TensorBoard)
+# Geometria e force SEPARATE: is la diagnosi, not il segnale.
 # ===========================================================================
 
 def metric_near(
@@ -337,7 +337,7 @@ def metric_grasp(
     d_near: float = 0.030,
     min_fingers: int = 3,
 ) -> torch.Tensor:
-    """Presa vera: vicino E in contatto."""
+    """True grasp: near AND in contact."""
     robot = env.scene["robot"]
     obj = env.scene[object_cfg.name]
     sd = _surface_dist(env, robot, obj)
@@ -372,8 +372,8 @@ def metric_mean_surface_dist(
     env,
     object_cfg: SceneEntityCfg = SceneEntityCfg("object"),
 ) -> torch.Tensor:
-    """Diagnostica diretta in METRI. Se questa non scende, la policy non
-    si sta avvicinando: non serve interpretare esponenziali."""
+    """Direct diagnostic in METERS. if this not scende, la policy not
+    si sta avvicinando: exponential terms do not need interpretation."""
     robot = env.scene["robot"]
     obj = env.scene[object_cfg.name]
     return _surface_dist(env, robot, obj).mean(dim=-1)

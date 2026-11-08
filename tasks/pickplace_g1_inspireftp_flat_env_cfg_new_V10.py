@@ -1,23 +1,23 @@
 """
-pickplace_env_cfg.py — G1 + Inspire RH56DFTP, pick&place unimanuale SX.
-VIRAL adattato. Nessun curriculum, pesi fissi dall'iter 0.
+Pick-and-place configuration for G1 + Inspire RH56DFTP, left hand only.
+Adapted from VIRAL. No curriculum; weights are fixed from iteration 0.
 
 ACTION SPACE: 8 DoF
-    [0:7] giunti braccio SX (offset = posa di pregrasp calibrata)
-    [7]   sinergia mano, scalare -> 6 attuatori Inspire
+    [0:7] left-arm joints (offset = posa of pre-grasp calibrated)
+    [7]   hand synergy, scalar -> 6 actuators Inspire
 
-DECISIONI CHIAVE (leggere prima di modificare):
-  1. default_joint_pos del braccio SX = PREGRASP. Azione zero = mano gia' sopra
-     l'oggetto. init_noise_std=1.0 esplora +-scale rad ATTORNO al pregrasp.
-     Senza questo, il centro dello spazio d'azione e' a ~50cm dall'oggetto e
-     PPO deve trovare il cubo per caso in R^7.
-  2. HAND_CLOSE_POSE e' la posa di SOVRA-chiusura, non quella di contatto.
-     Un PD genera forza solo per errore di posizione: se il target coincide con
-     il contatto, la forza di presa e' identicamente zero.
-  3. Nessuna terminazione sul successo. Bonus sparso a peso alto.
-  4. Rumore sulla posa oggetto nelle osservazioni FIN DA SUBITO: lo student la
-     stimera' da RGB-D con ~1cm di errore. Un teacher addestrato su ground
-     truth pulita produce una policy non clonabile.
+DECISIONI CHIAVE (leggere before of modificare):
+  1. default_joint_pos of the arm SX = PREGRASP. Azione zero = hand already above
+     l'object. init_noise_std=1.0 esplora +-scale rad around al pre-grasp.
+     without this, il center of the space d'azione is a ~50cm dall'object e
+     PPO must trovare il cube for caso in R^7.
+  2. HAND_CLOSE_POSE is la posa of OVER-CLOSURE, not quella of contact.
+     a PD genera force only for error of posizione: if il target coincide with
+     il contact, la grasp force is identically zero.
+  3. Nessuna termination on the success. Bonus sparso a weight high.
+  4. noise on the posa object nelle observations FIN from SUBITO: lo student la
+     stimera' from RGB-D with ~1cm of error. a teacher addestrato on ground
+     truth clean produce a policy not clonabile.
 """
 
 import os
@@ -50,14 +50,14 @@ from isaaclab_tasks.manager_based.manipulation.pick_place import mdp as pickplac
 from . import rewards_viral_v20 as R
 
 # =============================================================================
-# SCENA
+# SCENE
 # =============================================================================
 DESK_TOP_Z = 0.70
 DESK_THICKNESS = 0.04
-TABLE_REF_Z = DESK_TOP_Z + 0.02          # centro del cubo appoggiato
+TABLE_REF_Z = DESK_TOP_Z + 0.02          # centro del cube appoggiato
 LIFT_THRESHOLD_Z = DESK_TOP_Z + 0.15
 CONTAINER_POS = (-0.04, 0.31, DESK_TOP_Z)
-OBJECT_MASS = 0.20                        # kg — allineare al cubo reale
+OBJECT_MASS = 0.20                        # kg — align al cube real
 
 _PKG_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DATA_DIR = os.path.join(_PKG_DIR, "data")
@@ -65,8 +65,8 @@ DATA_DIR = os.path.join(_PKG_DIR, "data")
 # =============================================================================
 # POSE CALIBRATE
 # =============================================================================
-# Braccio: posa di pregrasp, mano aperta sopra l'oggetto.
-# CALIBRARE in viewer con DearPyGui e verificare con phase0_check.py.
+# Arm pre-grasp pose with the hand open above the object.
+# Calibrate in the viewer with DearPyGui and verify with phase0_check.py.
 _PREGRASP_ARM_OLD = [
     -0.20,    # left_shoulder_pitch
      1.293,   # left_shoulder_roll
@@ -93,7 +93,7 @@ _LEFT_ARM_JOINTS = [
     "left_wrist_yaw_joint", "left_wrist_roll_joint", "left_wrist_pitch_joint",
 ]
 
-# Mano: ordine [index, middle, pinky, ring, thumb_yaw, thumb_pitch]
+# Hand: order [index, middle, pinky, ring, thumb_yaw, thumb_pitch]
 _HAND_JOINTS = [
     "L_index_proximal_joint", "L_middle_proximal_joint",
     "L_pinky_proximal_joint", "L_ring_proximal_joint",
@@ -102,20 +102,20 @@ _HAND_JOINTS = [
 
 HAND_OPEN_POSE = [0.0, 0.0, 0.0, 0.0, -0.038, 0.025]
 
-# CONTATTO (misurato in viewer sul cubo 95mm):
+# contact (measured in viewer on the cube 95mm):
 #   [0.274, 0.306, 0.349, 0.306, 1.238, 0.318]
-# SOVRA-CHIUSURA = contatto + ~0.35 rad. Questo e' cio' che va nel target PD.
-# Con Kp=0.67 Nm/rad e 0.35 rad di errore -> ~0.23 Nm -> ~6.5N alla falange.
+# OVER-CLOSURE = contact + ~0.35 rad. this is cio' che va nel target PD.
+# with Kp=0.67 Nm/rad e 0.35 rad of error -> ~0.23 Nm -> ~6.5N alla falange.
 HAND_CONTACT_POSE = [0.274, 0.306, 0.349, 0.306, 1.238, 0.318]
 #_SQUEEZE_MARGIN = [0.35, 0.35, 0.35, 0.35, 0.00, 0.15]
 #                    index  middle pinky  ring   yaw    pitch
 _SQUEEZE_MARGIN   = [0.55,  0.55,  0.55,  0.55,  0.00,  0.15]  # era 0.35
 #                                              yaw   pitch
-# thumb_yaw:   contatto 1.238, limite 1.300 -> margine max 0.062
-# thumb_pitch: contatto 0.318, limite 0.500 -> margine max 0.182
+# thumb_yaw:   contact 1.238, limit 1.300 -> margin max 0.062
+# thumb_pitch: contact 0.318, limit 0.500 -> margin max 0.182
 HAND_CLOSE_POSE = [c + m for c, m in zip(HAND_CONTACT_POSE, _SQUEEZE_MARGIN)]
 
-# Lato dx + vita: congelati
+# side dx + vita: congelati
 RIGHT_ARM_HOLD_POSE = {
     "right_shoulder_pitch_joint": 0.0, "right_shoulder_roll_joint": -0.1,
     "right_shoulder_yaw_joint": 0.0, "right_elbow_joint": 1.0,
@@ -155,10 +155,10 @@ ARM_STIFFNESS = {
 }
 ARM_DAMPING = {k: v / 10.0 for k, v in ARM_STIFFNESS.items()}
 
-# SysID (CMA-ES). Se phase0_check mostra forza insufficiente ANCHE con la
-# sovra-chiusura corretta, il parametro da alzare e' effort_limit_sim, non Kp:
-# la mano reale a contatto usa il registro FORCE_SET (controllo di forza
-# interno), non un PD di posizione.
+# SysID (CMA-ES). if phase0_check mostra force insufficiente ANCHE with la
+# sovra-closure corretta, il parametro from alzare is effort_limit_sim, not Kp:
+# la real hand a contact usa il registro FORCE_SET (controllo of force
+# internal), not a PD of posizione.
 HAND_STIFFNESS = {
     "L_pinky_proximal_joint": 0.6698, "L_pinky_intermediate_joint": 0.6698,
     "L_ring_proximal_joint": 0.6808, "L_ring_intermediate_joint": 0.6808,
@@ -180,20 +180,20 @@ HAND_DAMPING = {
 
 
 # =============================================================================
-# ACTION TERM — sinergia mano (1 scalare -> 6 attuatori)
+# ACTION TERM — hand synergy (1 scalar -> 6 actuators)
 # =============================================================================
 class HandSynergyActionTerm(ActionTerm):
     """alpha in [-1,1] -> interpola HAND_OPEN_POSE <-> HAND_CLOSE_POSE.
 
-    Comanda SOLO i 6 giunti proximal. I 6 intermediate/distal sono mimic e li
+    Comanda only i 6 giunti proximal. I 6 intermediate/distal are mimic e li
     guida l'USD via tendine.
-    ATTENZIONE: verificare con phase0_check.py che gli intermediate SEGUANO.
-    Se restano dritti significa che sono attuati indipendentemente e tenuti a
-    zero dal PD -> vanno aggiunti alla mappatura con i rapporti mimic.
+    ATTENZIONE: verificare with phase0_check.py che gli intermediate SEGUANO.
+    if remains dritti significa che are attuati indipendentemente e tenuti a
+    zero dal PD -> vanno aggiunti alla mappatura with i rapporti mimic.
 
-    Slew-rate limit: la mano reale impiega 600ms per la chiusura completa a
-    velocita' massima (manuale RH56DFTP). A 25Hz -> 0.067 alpha/step. Senza il
-    limite la policy impara chiusure a gradino non riproducibili sul reale.
+    Slew-rate limit: la real hand impiega 600ms for la closure completa a
+    speed' massima (manuale RH56DFTP). A 25Hz -> 0.067 alpha/step. without il
+    limit la policy impara chiusure a gradino not riproducibili on the real.
     """
 
     cfg: "HandSynergyActionCfg"
@@ -247,10 +247,10 @@ class HandSynergyActionCfg(ActionTermCfg):
     asset_name: str = "robot"
     #alpha_rate_max: float = 0.067   # 600ms full close @ 25Hz
     """A 0.067 con 50 Hz la mano si chiude in 300 ms, il doppio della velocità reale. Non è bloccante ma è gap sim-to-real gratuito."""
-    alpha_rate_max: float = 0.033   # era 0.067 — 600ms full close @ 50Hz
+    alpha_rate_max: float = 0.033   # was 0.067 — 600ms full close @ 50Hz
 
 # =============================================================================
-# EVENTI
+# events
 # =============================================================================
 def _teleport(env, env_ids, joint_names, values):
     robot = env.scene["robot"]
@@ -270,10 +270,10 @@ def hold_right_side(env, env_ids):
 
 
 def randomize_pregrasp(env, env_ids, jitter_std: float = 0.06):
-    """Il braccio parte SEMPRE dal pregrasp (e' il default), con jitter.
+    """The arm ALWAYS starts from the pre-grasp pose (which is the default), with jitter.
 
-    Non e' RSI probabilistica: e' randomizzazione dello stato iniziale attorno
-    a una posa gia' buona. Jitter ampio (0.06 rad ~ 3.4 gradi) perche' lo
+    not is RSI probabilistica: is randomizzazione of the state initial around
+    a a posa already buona. jitter ampio (0.06 rad ~ 3.4 gradi) perche' lo
     student dovra' gestire pose iniziali variabili.
     """
     robot = env.scene["robot"]
@@ -288,7 +288,7 @@ def randomize_pregrasp(env, env_ids, jitter_std: float = 0.06):
 
 
 # =============================================================================
-# SCENA
+# SCENE
 # =============================================================================
 def _contact_sensor(body: str) -> ContactSensorCfg:
     return ContactSensorCfg(
@@ -307,8 +307,8 @@ class PickPlaceSceneCfg(InteractiveSceneCfg):
             pos=(0.0, 0.0, 0.793),
             rot=(0.7071068, 0.0, 0.0, 0.7071068),
             joint_pos={
-                # >>> QUESTA E' LA MODIFICA A LEVA PIU' ALTA DI TUTTO IL FILE <<<
-                # default del braccio SX = pregrasp, non zero.
+                # >>> this is LA MODIFICA A lever any longer ALTA of everything IL FILE <<<
+                # default of the arm SX = pre-grasp, not zero.
                 **dict(zip(_LEFT_ARM_JOINTS, _PREGRASP_ARM)),
                 **RIGHT_ARM_HOLD_POSE,
                 "waist_.*": 0.0,
@@ -378,7 +378,7 @@ class PickPlaceSceneCfg(InteractiveSceneCfg):
         init_state=AssetBaseCfg.InitialStateCfg(pos=CONTAINER_POS),
     )
 
-    # 5 sensori separati — IsaacLab #2856
+    # 5 sensori separate — IsaacLab #2856
     fingertip_contact_index = _contact_sensor("L_index_intermediate")
     fingertip_contact_middle = _contact_sensor("L_middle_intermediate")
     fingertip_contact_ring = _contact_sensor("L_ring_intermediate")
@@ -400,7 +400,7 @@ class ActionsCfg:
     arm_action = JointPositionActionCfg(
         asset_name="robot",
         joint_names=_LEFT_ARM_JOINTS,
-        # scale differenziata: spalla/gomito ampio, polso fine.
+        # scale differenziata: spalla/gomito ampio, polso end.
         scale={
             "left_shoulder_.*": 0.5, "left_elbow_joint": 0.5,
             "left_wrist_.*": 0.25,
@@ -411,7 +411,7 @@ class ActionsCfg:
 
 
 # =============================================================================
-# OSSERVAZIONI
+# OBSERVATIONS
 # =============================================================================
 def fingertip_forces_obs(env):
     out = []
@@ -456,7 +456,7 @@ class ObservationsCfg:
             func=base_mdp.joint_pos_rel,
             params={"asset_cfg": SceneEntityCfg("robot", joint_names=["L_.*"])},
         )
-        # noise floor reale sigma ~ 0.12 N
+        # noise floor real sigma ~ 0.12 N
         fingertip_forces = ObsTerm(func=fingertip_forces_obs,
                                    noise=Unoise(n_min=-0.15, n_max=0.15))
         hand_alpha = ObsTerm(func=hand_alpha_obs)
@@ -465,10 +465,10 @@ class ObservationsCfg:
         eef_quat = ObsTerm(func=pickplace_mdp.get_eef_quat,
                            params={"link_name": "left_wrist_yaw_link"})
 
-        # --- stato privilegiato: lo student lo stimera' da RGB-D ---
-        # Il rumore qui NON e' opzionale. Sigma ~ 1cm sulla posizione e' l'errore
-        # tipico di una stima di posa da D435i a 40-60cm. Un teacher su ground
-        # truth pulita non e' clonabile.
+        # --- state privilegiato: lo student lo stimera' from RGB-D ---
+        # Il noise qui not is optional. Sigma ~ 1cm on the posizione is l'error
+        # typical of a stima of posa from D435i a 40-60cm. a teacher on ground
+        # truth clean not is clonabile.
         object_pos = ObsTerm(func=object_pos_local,
                      params={"asset_cfg": SceneEntityCfg("object")},
                      noise=Unoise(n_min=-0.01, n_max=0.01))
@@ -477,14 +477,14 @@ class ObservationsCfg:
                               noise=Unoise(n_min=-0.03, n_max=0.03))
 
         def __post_init__(self):
-            self.enable_corruption = True    # era False: il rumore era inerte
+            self.enable_corruption = True    # era False: the noise was inactive
             self.concatenate_terms = True
 
     policy: PolicyCfg = PolicyCfg()
 
 
 # =============================================================================
-# REWARD — pesi fissi, nessun curriculum
+# REWARD — fixed weights, no curriculum
 # =============================================================================
 @configclass
 class RewardsCfg:
@@ -492,7 +492,7 @@ class RewardsCfg:
     m_transport = RewTerm(func=R.update_transport_flag, weight=1e-3,
                       params={"table_z": TABLE_REF_Z, "clearance": 0.12,
                               "object_cfg": SceneEntityCfg("object")})
-    
+
     # ----- TASK -----
     reach = RewTerm(func=R.reach, weight=3.0,
                     params={"beta": 8.0, "object_cfg": SceneEntityCfg("object")})
@@ -505,7 +505,7 @@ class RewardsCfg:
 
     lift = RewTerm(func=R.lift, weight=200.0, params={   # max effettivo = 30
         "table_z": TABLE_REF_Z, "max_lift": 0.15,
-        #"min_contacts": 2.0, 
+        #"min_contacts": 2.0,
         "force_threshold": 0.25,
         "object_cfg": SceneEntityCfg("object"),
     })
@@ -516,7 +516,7 @@ class RewardsCfg:
         "object_cfg": SceneEntityCfg("object"),
     })
 
-    # Sparso. Sostituisce la terminazione sul successo.
+    # Sparso. replaces la termination on the success.
     success = RewTerm(func=R.success, weight=200.0, params={
         "container_pos": CONTAINER_POS, "radius": 0.12,
         "object_cfg": SceneEntityCfg("object"),
@@ -529,7 +529,7 @@ class RewardsCfg:
     wrist_prior = RewTerm(func=R.wrist_prior, weight=-0.05,
                           params={"default_pose": _WRIST_DEFAULT})
 
-    # ----- METRICHE (weight 1e-3, solo trend) -----
+    # ----- METRICHE (weight 1e-3, trend only) -----
     m_near = RewTerm(func=R.m_near, weight=1e-3,
                      params={"object_cfg": SceneEntityCfg("object"), "thr": 0.02})
     m_touch = RewTerm(func=R.m_touch, weight=1e-3, params={"min_contacts": 2.0})
@@ -545,7 +545,7 @@ class RewardsCfg:
 
 
 # =============================================================================
-# TERMINAZIONI — nessuna terminazione sul successo
+# TERMINATIONS — no success termination
 # =============================================================================
 @configclass
 class TerminationsCfg:
@@ -559,7 +559,7 @@ class TerminationsCfg:
 
 
 # =============================================================================
-# EVENTI
+# events
 # =============================================================================
 @configclass
 class EventCfg:
@@ -571,7 +571,7 @@ class EventCfg:
                 "velocity_range": {},
                 "asset_cfg": SceneEntityCfg("object")},
     )
-    
+
     reset_transport = EventTerm(func=R.reset_transport_flag, mode="reset")
 
     hold_right = EventTerm(func=hold_right_side, mode="reset")
@@ -617,11 +617,11 @@ class PickPlaceG1InspireEnvCfg(ManagerBasedRLEnvCfg):
     curriculum = None
 
     def __post_init__(self):
-        # 50 Hz di controllo: 200 step/episodio. Con gamma=0.99 l'orizzonte
-        # efficace (100 step = 4s) copre reach->grasp->lift->place.
-        # A 50Hz/20s erano 1000 step e il place non era MAI visibile dal reach.
+        # 50 Hz control: 200 step/episodio. with gamma=0.99 l'horizon
+        # efficace (100 step = 4s) covers reach->grasp->lift->place.
+        # A 50Hz/20s erano 1000 step e il place not was MAI visibile dal reach.
         self.decimation = 2
-        self.episode_length_s = 8.0   # 400 step, orizzonte efficace 4s copre reach→place
+        self.episode_length_s = 8.0   # 400 step, horizon efficace 4s covers reach→place
         self.sim.dt = 1 / 100
         self.sim.render_interval = 2
 
@@ -630,8 +630,8 @@ class PickPlaceG1InspireEnvCfg(ManagerBasedRLEnvCfg):
         self.scene.robot.spawn.articulation_props.enabled_self_collisions = False
         self.scene.robot.spawn.articulation_props.solver_position_iteration_count = 8
         self.scene.robot.spawn.articulation_props.solver_velocity_iteration_count = 4
-        # La gravita' DEVE essere attiva: il teacher deve imparare a sostenere
-        # il peso di braccio + carico, altrimenti la policy non e' trasferibile.
+        # La gravita' must essere attiva: il teacher must learn a support
+        # il weight of arm + load, altrimenti la policy not is transferable.
         self.scene.robot.spawn.rigid_props.disable_gravity = False
         self.sim.physx.gpu_max_rigid_patch_count = 4_000_000        # era 800_000
         self.sim.physx.gpu_found_lost_pairs_capacity = 2**24        # era 2**23
@@ -644,7 +644,7 @@ class PickPlaceG1InspireEnvCfg(ManagerBasedRLEnvCfg):
         self.scene.robot.actuators["arms"].damping = ARM_DAMPING
         self.scene.robot.actuators["hands"].stiffness = HAND_STIFFNESS
         self.scene.robot.actuators["hands"].damping = HAND_DAMPING
-        self.scene.robot.actuators["hands"].armature = 0.01 # 0.001 
+        self.scene.robot.actuators["hands"].armature = 0.01 # 0.001
         self.scene.robot.actuators["hands"].effort_limit_sim = {
             "L_index_proximal_joint":        8.0,
             "L_index_intermediate_joint":    8.0,
@@ -670,16 +670,15 @@ class PickPlaceG1InspireEnvCfg_DEBUG(PickPlaceG1InspireEnvCfg):
     def __post_init__(self):
         super().__post_init__()
         self.scene.num_envs = 64
-        # calibrazione: scena deterministica
+        # calibration: deterministic scene
         self.events.pregrasp_jitter = None
         self.events.reset_object = None
         self.events.randomize_object_mass = None
         self.events.randomize_object_friction = None
         self.events.randomize_actuator_gains = None
-        
-        # metriche leggibili in GUI: 0.000 o 1.000, non 0.0010
+
+        # metrics readable in the GUI: 0.000 o 1.000, not 0.0010
         for name in ("m_near", "m_touch", "m_ht", "m_oppose", "m_lift", "m_place"):
             term = getattr(self.rewards, name, None)
             if term is not None:
                 term.weight = 1.0
-    

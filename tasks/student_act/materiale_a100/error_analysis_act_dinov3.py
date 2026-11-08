@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
 """
-error_analysis_act_dinov3.py — Error analysis OFFLINE sul test split del
+error_analysis_act_dinov3.py — Error analysis OFFLINE on the test split del
 checkpoint ACT+DINOv3-frozen-bs128-chunk10 (train_act_dinov3_frozen_bs128_
-chunk10_refine.py). Nessun hardware fisico richiesto: usa solo i rollout
-teacher gia' registrati nel dataset (dr_norsi), stesso split del training.
+chunk10_refine.py). no hardware fisico richiesto: usa only i rollout
+teacher already registrati in the dataset (dr_norsi), stesso split del training.
 
-Cosa fa (esattamente quanto discusso, niente di piu'):
-  1. Breakdown errore per dimensione azione (i 9 ACTION_NAMES).
-  2. Clustering failure mode: KMeans sui vettori di errore per-frame
+Cosa fa (esattamente quanto discusso, niente di more):
+  1. Breakdown error per dimensione azione (i 9 ACTION_NAMES).
+  2. Clustering failure mode: KMeans sui vettori di error per-frame
      (9-dim), + PCA 2D per visualizzarli, + frame rappresentativi per
      cluster (le immagini vere, salvate).
-  3. Errore vs fase del task: qui NON esiste un'etichetta di fase esplicita
-     nel dataset -> uso come proxy la posizione del frame dentro l'episodio
-     (local_frame/CUT, 0=inizio episodio, 1=fine) — dichiaralo come proxy
-     in tesi, non come vera segmentazione semantica (approach/grasp/lift).
-     Se hai etichette di fase vere (anche solo per un sottoinsieme), passale
+  3. error vs fase del task: here NOT esiste un'etichetta di fase esplicita
+     in the dataset -> uso come proxy la posizione del frame dentro l'episode
+     (local_frame/CUT, 0=inizio episode, 1=fine) — dichiaralo come proxy
+     in tesi, NOT come vera segmentazione semantica (approach/grasp/lift).
+     Se hai etichette di fase vere (also only per un sottoinsieme), passale
      con --phase-labels-json (dict frame_index_globale -> label) e lo
      script le usa al posto del proxy.
-  4. Correlazione con saliency: SOLO sui frame peggiori/migliori (top-K per
-     errore), non su tutto il test set — costerebbe un forward+backward
+  4. Correlazione con saliency: only sui frame peggiori/migliori (top-K per
+     error), not on the full test set — would require a forward and backward pass
      Captum per frame, troppo per l'intero test set. Riusa
      ACTAdapterBackbone/feature_saliency da xai_robot_manipulation_v4.py
-     (import diretto, nessuna duplicazione di codice).
+     (import diretto, no duplicazione di codice).
 
 Uso tipico:
     python error_analysis_act_dinov3.py \\
@@ -30,8 +30,8 @@ Uso tipico:
         --n-clusters 6 --saliency-topk 8
 
 Dipendenze: stesse del training script (lerobot, torch) + scikit-learn,
-plotly, matplotlib, Pillow. Per la correlazione con saliency, anche captum
-(gia' richiesta da xai_robot_manipulation_v4.py).
+plotly, matplotlib, Pillow. for the correlazione con saliency, also captum
+(already richiesta da xai_robot_manipulation_v4.py).
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ from PIL import Image
 
 # ============================================================================
 # Import diretto dal training script e da xai_robot_manipulation_v4.py —
-# stesso identico codice, nessuna reimplementazione parallela che potrebbe
+# stesso identico codice, no reimplementazione parallela che potrebbe
 # disallinearsi silenziosamente da quanto realmente trainato/valutato.
 # ============================================================================
 from lerobot.configs.types import FeatureType
@@ -73,7 +73,7 @@ from metrics import regression_metrics
 from act_offline_metrics import chunk_motion_quality
 
 # Backbone DINOv3-frozen + channel adapter e costruzione ACTPolicy — stessa
-# funzione del training, non riscritta qui.
+# funzione del training, NOT riscritta here.
 from train_act_dinov3_frozen_bs128_chunk10_refine import (
     DinoV3BackboneAdapter,
     swap_in_dinov3_backbone,
@@ -86,8 +86,8 @@ from train_act_dinov3_frozen_bs128_chunk10_refine import (
     SEED,
 )
 
-# Feature-saliency lato ACT+adapter — riusata cosi' com'e' (Captum Saliency,
-# energia L2 della feature map post-adapter), nessuna reimplementazione.
+# Feature-saliency lato ACT+adapter — riusata cosi' com'and (Captum Saliency,
+# energia L2 of the feature map post-adapter), no reimplementazione.
 from xai_robot_manipulation_v4 import (
     feature_saliency,
     render_rgb_png_base64,
@@ -101,7 +101,7 @@ from xai_robot_manipulation_v4 import (
 # ============================================================================
 # Test split — IDENTICO a build_train_val_subsets (stesso seed, stessi
 # test_ids = ids[:50], stesso CUT=250) cosi' com'era nella tua versione,
-# corretto solo un typo di sintassi (parentesi in eccesso nel return).
+# corrected only un typo di sintassi (parentesi in eccesso in the return).
 # ============================================================================
 def build_test_subset(dataset: LeRobotDataset, seed: int = SEED) -> Tuple[Subset, List[int]]:
     n_episodes = dataset.meta.total_episodes
@@ -125,15 +125,15 @@ def build_test_subset(dataset: LeRobotDataset, seed: int = SEED) -> Tuple[Subset
             test_idx.append(i)
             local_frames.append(local_frame)
     print(f"[test] episodi test={len(test_ids)} | frame test={len(test_idx)} (CUT={CUT})")
-    # local_frames/CUT in [0,1) e' il proxy di "fase del task" usato al
+    # local_frames/CUT in [0,1) and il proxy of "fase del task" used al
     # punto 3 (vedi docstring di testa al file) — ritornato per allinearlo
     # 1:1 agli indici del Subset (stesso ordine di iterazione).
     return Subset(dataset, test_idx), local_frames
 
 
 # ============================================================================
-# Inference sul test set — batch, nessun backward (a differenza della
-# correlazione con saliency, fatta dopo SOLO sui frame selezionati).
+# Inference on the test set — batch, no backward (a differenza of the
+# correlazione con saliency, fatta after only sui frame selezionati).
 # ============================================================================
 @torch.no_grad()
 def run_inference(
@@ -147,10 +147,10 @@ def run_inference(
     batch_size: int = 64,
     num_workers: int = 4,
 ) -> Dict[str, Any]:
-    """Un solo passaggio sul test set: per ogni frame raccoglie
-    l'errore assoluto per dimensione azione (media sul chunk predetto),
-    l'errore L2 totale, la qualita' di moto del chunk (chunk_motion_quality,
-    stessa funzione del training/eval), e il proxy di fase task
+    """Un only passaggio on the test set: per ogni frame raccoglie
+    l'error assoluto per dimensione azione (media on the chunk predetto),
+    l'error L2 totale, la qualita' di moto del chunk (chunk_motion_quality,
+    stessa funzione del training/eval), and the proxy di fase task
     (local_frame/cut)."""
     policy.eval()
     loader = DataLoader(test_ds, batch_size=batch_size, shuffle=False, num_workers=num_workers)
@@ -173,11 +173,11 @@ def run_inference(
         batch = preprocessor(raw_batch_dev)
         pred_chunk = policy.predict_action_chunk(batch)
         pred_raw = postprocessor(pred_chunk)
-        pred_raw = pred_raw.to(device)          # <-- aggiungi
-        target_raw = target_raw.to(device)      # <-- aggiungi (difensivo, dovrebbe già esserlo)
+        pred_raw = pred_raw.to(device)          # <-- add
+        target_raw = target_raw.to(device)      # <-- add (difensivo, dovrebbe already esserlo)
 
-        # Errore per-frame: media assoluta sul chunk predetto (stessa unita'
-        # di misura delle action originali, non normalizzate).
+        # error per-frame: media assoluta on the chunk predetto (stessa unita'
+        # di measures of the action originali, NOT normalizzate).
         if target_raw is not None and pred_raw is not None:
             t = target_raw.reshape(target_raw.shape[0], -1, target_raw.shape[-1])
             p = pred_raw.reshape(pred_raw.shape[0], -1, pred_raw.shape[-1])
@@ -221,7 +221,7 @@ def run_inference(
 
 
 # ============================================================================
-# 1) Breakdown errore per dimensione azione
+# 1) Breakdown error per dimensione azione
 # ============================================================================
 def plot_error_breakdown(abs_err_mat: np.ndarray, out_dir: Path) -> Path:
     fig = go.Figure()
@@ -314,9 +314,9 @@ def save_cluster_representative_frames(
     out_dir: Path,
     n_per_cluster: int = 4,
 ) -> Dict[int, List[str]]:
-    """Per ogni cluster, salva le n_per_cluster immagini con errore L2 piu'
+    """Per ogni cluster, save le n_per_cluster immagini con error L2 more
     alto — i frame "rappresentativi" del failure mode, da ispezionare a
-    occhio (niente sostituisce guardare l'immagine vera)."""
+    occhio (niente sostituisce guardare l'image vera)."""
     img_dir = out_dir / "cluster_frames"
     img_dir.mkdir(parents=True, exist_ok=True)
     saved: Dict[int, List[str]] = {}
@@ -346,7 +346,7 @@ def save_cluster_representative_frames(
 
 
 # ============================================================================
-# 3) Errore vs fase del task (proxy: posizione nell'episodio)
+# 3) error vs fase del task (proxy: posizione nell'episode)
 # ============================================================================
 def plot_error_vs_phase(
     phase_proxy: np.ndarray,
@@ -385,7 +385,7 @@ def plot_error_vs_phase(
 
 
 # ============================================================================
-# 4) Correlazione con saliency — SOLO sui frame peggiori/migliori (top-K)
+# 4) Correlazione con saliency — only sui frame peggiori/migliori (top-K)
 # ============================================================================
 def saliency_vs_error(
     test_ds: Subset,
@@ -412,10 +412,10 @@ def saliency_vs_error(
             raw_image = img_t.unsqueeze(0).to(device)
             # [FIX] normalizza con lo stesso preprocessor usato in training/eval
             # (DinoV3BackboneAdapter.forward() non normalizza da solo — vedi
-            # xai_toolkit_v4.py, sezione B' — si aspetta input gia' ImageNet-norm).
+            # xai_toolkit_v4.py, sezione B' — expects input already ImageNet-norm).
             image = preprocessor({"observation.image": raw_image})["observation.image"]
             sal = feature_saliency(act_backbone, image)
-            rgb = xai_tensor_to_rgb(image)   # su image normalizzata, non raw_image
+            rgb = xai_tensor_to_rgb(image)   # su image normalizzata, NOT raw_image
             #sal = feature_saliency(act_backbone, image)
             #rgb = xai_tensor_to_rgb(image)
             energy = float(np.mean(np.abs(sal)))
@@ -545,7 +545,7 @@ def main() -> None:
 
     preprocessor, postprocessor = make_pre_post_processors(cfg, dataset_stats=dataset_stats)
 
-    # --- 0) inference sul test set ---
+    # --- 0) inference on the test set ---
     N_CUT = 150
     EPISODE_LEN = 400
     CUT = EPISODE_LEN - N_CUT
@@ -568,7 +568,7 @@ def main() -> None:
     for cp in cluster_result["profiles"]:
         print(f"   cluster {cp['cluster']} (n={cp['n_frames']}): dominante={cp['dominant_error_dims']}")
 
-    # --- 3) errore vs fase (proxy, o etichette vere se fornite) ---
+    # --- 3) error vs fase (proxy, o etichette vere se fornite) ---
     phase_labels = None
     if args.phase_labels_json:
         raw = json.loads(Path(args.phase_labels_json).read_text())
@@ -576,7 +576,7 @@ def main() -> None:
     p3 = plot_error_vs_phase(results["phase_proxy"], results["l2_err"], out_dir, phase_labels=phase_labels)
     print(f"[3/4] errore vs fase task -> {p3}")
 
-    # --- 4) correlazione con saliency, solo top/bottom-K ---
+    # --- 4) correlazione con saliency, only top/bottom-K ---
     from xai_robot_manipulation_v4 import ACTAdapterBackbone
     import types
 

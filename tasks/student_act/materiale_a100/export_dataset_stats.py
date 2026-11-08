@@ -1,19 +1,11 @@
-"""
-export_dataset_stats.py — lanciare UNA VOLTA sulla macchina di TRAINING
-(dove il dataset LeRobot esiste fisicamente), non sulla macchina di eval.
- 
-Il server di eval (act_server_dinov3.py) ha bisogno di due cose che prima
-venivano ricostruite da LeRobotDatasetMetadata(..., root=DATASET_ROOT) — e
-quindi richiedevano il dataset fisicamente presente sulla macchina di eval:
-  1. input_features/output_features (shape/type attesi da ACTConfig)
-  2. dataset_stats (mean/std usate dal preprocessor/postprocessor per
-     normalizzare/denormalizzare — SONO NUMERI REALI del dataset, non
-     ricostruibili a mano)
- 
-Questo script le esporta in un solo file .pt portabile — copialo poi sulla
-macchina di eval e passalo con --dataset_meta_path.
- 
-Uso (sulla macchina di training):
+"""Export LeRobot feature definitions and dataset statistics.
+
+Run this once on the training machine, where the dataset is available.  The
+resulting portable ``.pt`` file can be copied to evaluation machines so they
+do not need the full dataset to reconstruct ACT preprocessing.
+
+Usage::
+
     python3 export_dataset_stats.py --out dataset_meta_act_dinov3.pt
 """
 from __future__ import annotations

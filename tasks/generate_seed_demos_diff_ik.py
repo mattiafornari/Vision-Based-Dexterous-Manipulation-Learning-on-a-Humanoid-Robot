@@ -5,9 +5,9 @@ generate_seed_demos_v8_mimic.py — DiffIK + Wrist-Lock transport
 Genera seed demonstrations usando il DifferentialIK built-in di Isaac Lab.
 
 v6 rispetto a v5:
-  - WRIST-LOCK durante transport/release: dopo il lift, i giunti del polso
-    vengono congelati ai valori "buoni" del lift. Il DiffIK muove
-    spalla/gomito per il tracking di posizione, ma il polso non flippa.
+  - WRIST-LOCK durante transport/release: after il lift, i giunti del polso
+    vengono congelati ai values "buoni" del lift. Il DiffIK muove
+    spalla/gomito for the tracking di posizione, ma il polso NOT flippa.
   - Closed-loop EE position feedback (legge posa attuale ad ogni step)
   - Decomposizione di env.step() per iniettare l'override del polso
     TRA il calcolo DiffIK e lo step fisico.
@@ -58,7 +58,7 @@ simulation_app = app_launcher.app
 # ─── Post-launch imports ────────────────────────────────────────────────────
 from isaaclab.envs import ManagerBasedRLEnv  # noqa: E402
 
-# ⚠️  Aggiorna questo import al percorso del tuo env cfg v2
+# ⚠️  Update this import to the env cfg v2 path
 from Isaac_PickPlace_G1_InspireFTP_FixedBaseUpperBodyIK_Abs_v0_demo.tasks.pickplace.pickplace_g1_inspireftp_demo_env_cfg_scripted import (
     DESK_TOP_Z,
     DATA_DIR,
@@ -111,20 +111,20 @@ def quat_slerp(q0: np.ndarray, q1: np.ndarray, t: float) -> np.ndarray:
     """Spherical Linear Interpolation tra due quaternioni.
 
     Args:
-        q0: quaternione di partenza (w, x, y, z), non necessariamente normalizzato
+        q0: quaternione di partenza (w, x, y, z), NOT necessariamente normalizzato
         q1: quaternione di arrivo   (w, x, y, z)
         t:  parametro di interpolazione in [0, 1]
 
     Returns:
         Quaternione interpolato, normalizzato, float32.
-        Segue sempre il cammino più corto sulla sfera unitaria.
+        Segue sempre il cammino more corto on the sfera unitaria.
     """
     q0 = q0 / np.linalg.norm(q0)
     q1 = q1 / np.linalg.norm(q1)
 
     dot = float(np.dot(q0, q1))
 
-    # Shortest path: se il prodotto scalare è negativo, inverti q1
+    # Shortest path: se il prodotto scalare is negativo, inverti q1
     if dot < 0.0:
         q1 = -q1
         dot = -dot
@@ -155,19 +155,19 @@ def quat_slerp(q0: np.ndarray, q1: np.ndarray, t: float) -> np.ndarray:
 #                                  "joint_position", "joint_velocity"}},
 #     "rigid_object": {"<name>": {"root_pose", "root_velocity"}},
 #   }
-# Questo è esattamente il formato che annotate_demos.py / generate_dataset.py
-# si aspettano sotto data/demo_N/initial_state/... per poter fare un reset
-# esatto della scena prima del replay delle azioni registrate.
+# this is esattamente il formato che annotate_demos.py / generate_dataset.py
+# si aspettano below data/demo_N/initial_state/... per poter fare un reset
+# esatto of the scena previously del replay of the azioni registrate.
 
 def capture_initial_state_np(env) -> dict:
     """Cattura lo stato scena corrente (env singolo, num_envs=1) come numpy.
 
-    IMPORTANTE: mantiene la dimensione env (shape (1, ...) non (...,)).
+    IMPORTANTE: mantiene la dimensione env (shape (1, ...) NOT (...,)).
     env.reset_to() / InteractiveScene.reset_to() indicizzano lo stato con
     root_pose[:, :3] += env_origins[env_ids] — si aspettano un tensore 2D
-    con la dimensione batch, anche per un solo env. Non fare x[0] qui:
-    a differenza di actions/obs (che togliamo di dimensione a mano step per
-    step), initial_state va tenuto nella forma "raw" restituita da
+    with the dimensione batch, also per un only env. NOT fare x[0] here:
+    a differenza di actions/obs (che togliamo di dimensione a hand step per
+    step), initial_state va tenuto in the forma "raw" restituita da
     scene.get_state().
     """
     state = env.scene.get_state(is_relative=True)
@@ -193,7 +193,7 @@ def write_state_tree(h5_group, state_dict: dict):
 # =============================================================================
 # GRASP CONFIGURATION — Inspire RH56DFTP
 # =============================================================================
-# alpha 0.00 / 0.25 / 1.00 sulla retta del teacher
+# alpha 0.00 / 0.25 / 1.00 on the retta del teacher
 HAND_OPEN      = np.array([0.000, 0.000, 0.000, 0.000, -0.090, 0.025], dtype=np.float32)
 HAND_PRE_SHAPE = np.array([0.404, 0.404, 0.404, 0.404,  0.255, 0.141], dtype=np.float32)
 HAND_CLOSED    = np.array([1.615, 1.615, 1.615, 1.615,  1.290, 0.490], dtype=np.float32)
@@ -251,11 +251,11 @@ class WaypointConfig:
     release_height: float = 0.3
 
     # Palm-down orientation in WORLD frame (w,x,y,z).
-    # Dalla diagnostica: (0, 0.707, 0.707, 0) → Z-axis DOWN ✓
+    # from the diagnostica: (0, 0.707, 0.707, 0) → Z-axis DOWN ✓
     grasp_quat_world: tuple = (0.47424233, 0.18915595, 0.83357406, 0.21087621) #(0.0, 0.0, 0.0, 0.0)
     # grasp_quat_world: tuple = (0.707, -0.707, 0.0, 0.0)
 
-    # Orientamento per transport/release — polso più disteso
+    # Orientamento per transport/release — polso more disteso
     # Prova come punto di partenza un palm-down "puro"
     # transport_quat_world: tuple = (0.0, 0.707, 0.707, 0.0) # palmo guarda di lato rivolto verso sx
     #transport_quat_world = (0.0, 1.0, 0.0, 0.0) #180° attorno a X - palmo frontale a dx
@@ -279,7 +279,7 @@ def compute_waypoints(
     container_pos: np.ndarray,
     cfg: WaypointConfig,
 ) -> list[dict]:
-    """Computa waypoint EE in ROBOT ROOT FRAME per il DiffIK.
+    """Computa waypoint EE in ROBOT ROOT FRAME for the DiffIK.
 
     Il DiffIK di Isaac Lab aspetta target in root frame.
     Le posizioni vengono convertite da world a root internamente.
@@ -307,9 +307,9 @@ def compute_waypoints(
         wp([ox, oy, oz + cfg.pre_grasp_height], HAND_PRE_SHAPE, cfg.reach_steps, SUBTASK_REACH, quat_grasp_root),
         wp([ox, oy, oz + cfg.approach_height],   HAND_PRE_SHAPE, cfg.approach_steps, SUBTASK_REACH, quat_grasp_root),
         wp([ox, oy, oz + cfg.approach_height],   HAND_CLOSED,    cfg.grasp_steps, SUBTASK_GRASP, quat_grasp_root),
-       # wp([ox, oy, oz + cfg.approach_height], HAND_CLOSED, 20, SUBTASK_GRASP, quat_grasp_root),  # NUOVO: hold
-        wp([ox, oy, DESK_TOP_Z + cfg.lift_height], HAND_CLOSED,  cfg.lift_steps, SUBTASK_LIFT, quat_transport_root),  # transizione qui
-        # NUOVO: forzo a salire per "scavalcare" la scrivania
+       # wp([ox, oy, oz + cfg.approach_height], HAND_CLOSED, 20, SUBTASK_GRASP, quat_grasp_root),  # new: hold
+        wp([ox, oy, DESK_TOP_Z + cfg.lift_height], HAND_CLOSED,  cfg.lift_steps, SUBTASK_LIFT, quat_transport_root),  # transizione here
+        # new: forzo a salire per "scavalcare" la scrivania
         wp([ox, oy, DESK_TOP_Z + 0.45], HAND_CLOSED, 40, SUBTASK_TRANSPORT, quat_transport_root),
         wp([cx, cy, DESK_TOP_Z + cfg.transport_height], HAND_CLOSED, cfg.transport_steps, SUBTASK_TRANSPORT, quat_transport_root),
         wp([cx, cy, cz + cfg.release_height],    HAND_OPEN,      cfg.release_steps, SUBTASK_RELEASE, quat_transport_root),
@@ -359,7 +359,7 @@ class DatasetRecorder:
         data_grp = self.h5.create_group("data")
         # Richiesto da annotate_demos.py/generate_dataset.py (HDF5DatasetFileHandler
         # .get_env_name()) per risolvere quale MimicEnvCfg istanziare a partire da
-        # questo file. NON è un attr "env_name" diretto: è una stringa JSON "env_args"
+        # this file. NOT is un attr "env_name" diretto: is una stringa JSON "env_args"
         # con lo stesso formato prodotto da ManagerBasedRLMimicEnv.serialize()
         # (dict(env_name=..., type=2, env_kwargs=dict())) — convenzione stile robomimic.
         env_args = json.dumps({"env_name": env_name, "type": 2, "env_kwargs": {}})
@@ -378,8 +378,8 @@ class DatasetRecorder:
             "object_pos", "object_quat", "rgb", "depth",
             "hand_joints", "subtask_labels",
         ]}
-        # Bufferizzato qui, scritto su disco in save_demo() (il gruppo
-        # HDF5 della demo non esiste ancora finché non chiamiamo save_demo).
+        # Bufferizzato here, scritto su disco in save_demo() (il gruppo
+        # HDF5 of the demo NOT esiste ancora finché NOT chiamiamo save_demo).
         self._pending_initial_state = initial_state
 
     def record_step(self, action, joint_action, joint_pos, ee_pos, ee_quat,
@@ -399,7 +399,7 @@ class DatasetRecorder:
     def save_demo(self, success: bool):
         grp = self.h5.create_group(f"data/demo_{self.demo_count}")
 
-        # ── initial_state: OBBLIGATORIO per il replay in annotate_demos.py ──
+        # ── initial_state: OBBLIGATORIO for the replay in annotate_demos.py ──
         if self._pending_initial_state is None:
             raise RuntimeError(
                 "Nessun initial_state bufferizzato: start_demo() deve essere "
@@ -455,15 +455,15 @@ def step_with_wrist_lock(
     """Esegue un env step con DiffIK per spalla/gomito, ma BLOCCA il polso.
 
     Flusso:
-      1. action_manager.process_action() — imposta il target EE nel DiffIK
+      1. action_manager.process_action() — imposta il target EE in the DiffIK
       2. Per ogni decimation sub-step:
          a. action_manager.apply_action() — il DiffIK calcola joint targets
-         b. OVERRIDE: sovrascrive i target dei giunti polso con i valori congelati
+         b. OVERRIDE: sovrascrive i target dei giunti polso con i values congelati
          c. scene.write_data_to_sim() + sim.step()
       3. scene.update()
 
     Il DiffIK continua a gestire la posizione EE (spalla/gomito si muovono),
-    ma il polso rimane nella configurazione "buona" del lift.
+    ma il polso rimane in the configuration "buona" del lift.
     """
     # 1. Invia il target EE al DiffIK
     env.action_manager.process_action(action_tensor)
@@ -471,10 +471,10 @@ def step_with_wrist_lock(
     # 2. Decimation loop con override
     robot = env.scene["robot"]
     for _ in range(env.cfg.decimation):
-        # 2a. DiffIK calcola i joint targets (TUTTI, incluso polso)
+        # 2a. DiffIK calcola i joint targets (all, incluso polso)
         env.action_manager.apply_action()
 
-        # 2b. OVERRIDE polso → valori congelati
+        # 2b. OVERRIDE polso → values congelati
         robot.set_joint_position_target(
             wrist_lock_values,          # shape (1, 3)
             joint_ids=wrist_joint_ids,  # indici dei 3 giunti polso
@@ -489,7 +489,7 @@ def step_with_wrist_lock(
         env.sim.render()
     env.scene.update(env.physics_dt * env.cfg.decimation)
 
-    # 4. Aggiorna contatori interni dell'env
+    # 4. Update contatori interni dell'env
     env.common_step_counter += 1
     env.episode_length_buf += 1
 
@@ -543,7 +543,7 @@ def main():
     recorder.h5["metadata"].attrs["container_pos"] = container_pos
     wp_cfg = WaypointConfig()
 
-    # ── Diagnostica iniziale ──
+    # ── Diagnostica initial ──
     obs, _ = env.reset()
     init_obs = extract_obs(env)
     ee_pos_root, ee_quat_root = read_ee_pose_root(env)
@@ -578,10 +578,10 @@ def main():
 
         obs, info = env.reset()
 
-        # ── Cattura stato scena PRIMA di muovere qualunque waypoint ──
+        # ── Cattura stato scena previously di muovere qualunque waypoint ──
         # (fondamentale: object_pos è randomizzato ad ogni reset da
-        # reset_root_state_uniform, quindi va congelato qui esattamente
-        # come si presenta in QUESTA demo, per permettere il replay esatto
+        # reset_root_state_uniform, therefore va congelato here esattamente
+        # come si presenta in this demo, per permettere il replay esatto
         # in annotate_demos.py)
         initial_state_np = capture_initial_state_np(env)
         recorder.start_demo(initial_state=initial_state_np)
@@ -627,9 +627,9 @@ def main():
                 interp_pos = step_start_pos + alpha * (target_pos_root - step_start_pos)
                 interp_hand = current_hand + alpha * (target_hand - current_hand)
 
-                # Orientamento: SLERP solo durante il LIFT (transizione grasp→transport).
-                # Per tutte le altre fasi il target va comandato al 100% fin dal primo
-                # step, così il DiffIK ha il massimo tempo per convergere (come v5).
+                # Orientamento: SLERP only durante il LIFT (transizione grasp→transport).
+                # Per all le altre fasi il target va comandato al 100% fin dal primo
+                # step, so il DiffIK ha il massimo tempo per convergere (come v5).
                 if subtask == SUBTASK_LIFT:
                     interp_quat = quat_slerp(step_start_quat, target_quat_root, alpha)
                 else:
@@ -671,7 +671,7 @@ def main():
                 # Osservazioni (world frame)
                 step_obs = extract_obs(env)
 
-                # Per il dataset: registra JOINT POSITIONS come "azioni"
+                # for the dataset: registra JOINT POSITIONS come "azioni"
                 arm_joints = read_arm_joints(env)
                 recorded_action = np.concatenate([arm_joints, interp_hand]).astype(np.float32)
 
@@ -680,7 +680,7 @@ def main():
                 #     [interp_pos, interp_quat, interp_hand]
                 # ).astype(np.float32)
 
-                # Rappresentazione articolare per la Diffusion Policy
+                # Rappresentazione articolare for the Diffusion Policy
                 joint_action = np.concatenate(
                     [arm_joints, interp_hand]
                 ).astype(np.float32)
@@ -716,7 +716,7 @@ def main():
             if not success:
                 break
 
-            # ── Post-waypoint: attiva wrist-lock dopo il LIFT ──
+            # ── Post-waypoint: attiva wrist-lock after il LIFT ──
             if subtask == SUBTASK_LIFT and wrist_lock_np is None:
                 q_arm = read_arm_joints(env)
                 wrist_lock_np = q_arm[WRIST_IDX_IN_ARM].copy()
@@ -727,7 +727,7 @@ def main():
                 use_wrist_lock = True
                 print(f"  ✦ WRIST-LOCK attivato: {wrist_lock_np}")
 
-            # Aggiorna stato corrente per prossimo waypoint
+            # Update stato corrente per prossimo waypoint
             # (closed-loop: pos e quat reali vengono letti all'inizio del prossimo WP)
             current_ee_pos_root = target_pos_root.copy()
             current_quat_root = target_quat_root.copy()

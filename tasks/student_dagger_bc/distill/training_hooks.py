@@ -1,9 +1,9 @@
 """
-training_hooks.py — tutto quello che Distillation.update() NON fa: metriche di
+training_hooks.py — everything that Distillation.update() does not do: metrics for
 regressione per-dim, SR decomposto per fase, backbone health, motion quality,
-kill criteria, eval periodica student-only con early-stop sul SR.
+kill criteria, eval periodica student-only con early-stop on the SR.
 
-Stesso pattern di entropy_safeguard.py: wrappa alg.update, non tocca rsl_rl.
+Stesso pattern di entropy_safeguard.py: wrappa alg.update, NOT tocca rsl_rl.
 """
 
 from __future__ import annotations
@@ -21,9 +21,9 @@ class KillCriteriaTriggered(Exception):
 
 
 def _wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float, float]:
-    """Intervallo di Wilson: con n grande (migliaia di episodi/finestra qui)
-    e' quasi identico alla normale, ma resta corretto anche se n scende.
-    Stessa funzione di scripts/eval_student.py — duplicata qui per non
+    """Intervallo di Wilson: con n grande (migliaia di episodi/finestra here)
+    and quasi identico alla normale, ma remains corrected also se n scende.
+    Stessa funzione di scripts/eval_student.py — duplicata here per NOT
     aggiungere una dipendenza fra script standalone e training in-process."""
     if n == 0:
         return 0.0, 0.0, 0.0
@@ -35,10 +35,10 @@ def _wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float, float]:
 
 
 def preflight_checks(env, teacher_jit_path: str, sanity_steps: int = 200):
-    """Da chiamare UNA VOLTA in train.py, dopo la creazione dell'env e PRIMA
+    """Da chiamare UNA VOLTA in train.py, after la creazione dell'env e previously
     del runner. Riprende i due controlli che vivevano in train_student.py
-    (assert dimensioni + teacher sanity check) — persi nella migrazione a
-    AGILE train.py, li reintegro qui.
+    (assert dimensioni + teacher sanity check) — persi in the migrazione a
+    AGILE train.py, li reintegro here.
     """
     from ..envs.student_obs_cfg import STUDENT_OBS_DIM, TEACHER_OBS_DIM
     from ..envs.camera_cfg import RENDER_H, RENDER_W
@@ -101,13 +101,13 @@ def preflight_checks(env, teacher_jit_path: str, sanity_steps: int = 200):
     #result = sanity_check_against_env(teacher, env, sanity_steps)
 
     result = sanity_check_against_env(teacher, env, sanity_steps)
-    # Soglia alzata da 5.0 a 8.0: max_abs_action~7.06 e' l'azione di reach grezza
-    # da stato "braccio a zero" (default scene, ~85% dei reset con RSI_OFFSET
-    # pinnato a t=1.0). eef_pos aveva un bug reale (doppia sottrazione env_origins,
-    # fixato in eef_pos_local) ma non era la causa: dopo il fix il valore resta
-    # identico. Confermato non pericoloso: eval.py locale con rsi_seed disattivato
+    # Soglia alzata da 5.0 a 8.0: max_abs_action~7.06 and l'azione di reach grezza
+    # da stato "arm a zero" (default scene, ~85% dei reset con RSI_OFFSET
+    # pinnato a t=1.0). eef_pos aveva un bug real (doppia sottrazione env_origins,
+    # fixato in eef_pos_local) ma NOT era la causa: after il fix il value remains
+    # identico. Confermato NOT pericoloso: eval.py locale con rsi_seed disattivato
     # (stesso stato "braccio zero" per ogni episodio) ha dato 64/64 su fisica vera.
-    if not result["finite"] or result["max_abs_action"] > 8.0: #15.0:  # TEMP smoke-test only 2026-08-25 -- vedi max_abs_action=7.06, causa probabile: mismatch osservazioni teacher tra env teacher e env student. Indagare prima dello step 5.
+    if not result["finite"] or result["max_abs_action"] > 8.0: #15.0:  # TEMP smoke-test only 2026-08-25 -- vedi max_abs_action=7.06, causa probabile: mismatch osservazioni teacher tra env teacher e env student. Indagare previously of the step 5.
         raise KillCriteriaTriggered(
             f"Teacher sanity check fallito nell'env student: {result}. "
             "NON lanciare il training — il problema e' nell'env (camera/obs/RSI), "
@@ -144,11 +144,11 @@ def patch_training_hooks(
     sr_log_interval: int = 100, early_stop_patience: int = 5, early_stop_min_delta: float = 0.01,
     base_lr: float = 3e-4, warmup_steps: int = 500, max_iterations: int = 20000,
     min_lr_ratio: float = 0.05, logger=None,
-    start_iteration: int = 0,   # <-- nuovo
+    start_iteration: int = 0,   # <-- new
 ):
-    """runner: OnPolicyRunner/DistillationRunner di rsl_rl (dopo che alg e' stato
-    creato E dopo patch_alpha_mix, se lo usi — l'ordine dei patch non e' critico
-    qui perche' agiamo solo su alg.update, non su alg.act)."""
+    """runner: OnPolicyRunner/DistillationRunner di rsl_rl (after che alg and stato
+    creato E after patch_alpha_mix, se lo usi — l'ordine dei patch NOT and critico
+    here because' agiamo only su alg.update, NOT su alg.act)."""
     alg = runner.alg
     device = alg.device
     clamp = ArmSafetyClamp(device=device)
@@ -162,29 +162,29 @@ def patch_training_hooks(
     # ------------------------------------------------------- SR live dal rollout
     # Zero chiamate extra a env.step/reset: legge lo stato dell'env esattamente
     # nell'istante in cui process_env_step viene chiamato da learn() (subito
-    # dopo il vero env.step() del rollout di training). E' la stessa cosa che
-    # fa qualunque logger di reward/episode_length in RL: nessun rischio di
-    # desync perche' non tocchiamo mai l'env noi stessi.
+    # after il vero env.step() del rollout di training). and la stessa cosa che
+    # fa qualunque logger di reward/episode_length in RL: no rischio di
+    # desync because' NOT tocchiamo mai l'env noi stessi.
     live_tracker = PhaseTracker(env.num_envs, device, R, table_z, container_pos, z_in, inner_r)
     driver_counts = {"student": [0, 0], "teacher": [0, 0]}   # [successi, episodi]
     ood_accum = {"sum": 0.0, "n": 0}   # no_reach_after_50_steps, portato da dagger_bc.py
 
-    alpha_state = getattr(alg, "_alpha_state", None)   # None se alpha_mix non e' stato applicato
-    orig_pes = alg.process_env_step   # gia' quello patchato da alpha_mix (storage.add + resample mask)
+    alpha_state = getattr(alg, "_alpha_state", None)   # None se alpha_mix NOT and stato applicato
+    orig_pes = alg.process_env_step   # already that patchato da alpha_mix (storage.add + resample mask)
 
     def process_env_step(rewards, dones, infos):
-        # leggere la maschera PRIMA di orig_pes: alpha_mix ri-campiona la
-        # maschera per gli env done DENTRO orig_pes, quindi qui dentro la
-        # maschera riflette ancora chi ha guidato l'episodio appena concluso.
+        # leggere la maschera previously di orig_pes: alpha_mix ri-campiona la
+        # maschera per gli env done DENTRO orig_pes, therefore here dentro la
+        # maschera riflette ancora chi ha guidato l'episode appena concluso.
         mask_before = alpha_state["mask"].clone() if alpha_state and alpha_state["mask"] is not None else None
 
         out = orig_pes(rewards, dones, infos)
 
         live_tracker.step(env)
 
-        # no_reach_after_50_steps: frazione di env che, dopo 50 step, non hanno
+        # no_reach_after_50_steps: frazione di env che, after 50 step, NOT hanno
         # ancora raggiunto la fase reach — diagnostica economica (2 tensor op),
-        # nessuna chiamata extra a env. Portato 1:1 da dagger_bc.py._ood_metrics.
+        # no chiamata extra a env. Portato 1:1 da dagger_bc.py._ood_metrics.
         late = env.episode_length_buf > 50
         #near = R.m_near(env)
         never_reached = ~live_tracker.flags["reach"]      # <-- sostituisce `near = R.m_near(env)`
@@ -196,7 +196,7 @@ def patch_training_hooks(
         if d.any():
             ids = d.nonzero(as_tuple=False).flatten()
             if mask_before is not None:
-                succ_now = live_tracker.flags["success"][ids]   # letto PRIMA che on_done lo azzeri
+                succ_now = live_tracker.flags["success"][ids]   # letto previously che on_done lo azzeri
                 for is_teacher, is_succ in zip(mask_before[ids].tolist(), succ_now.tolist()):
                     key = "teacher" if is_teacher else "student"
                     driver_counts[key][1] += 1
@@ -207,7 +207,7 @@ def patch_training_hooks(
     alg.process_env_step = process_env_step
 
     def _live_sr_logs() -> dict:
-        logs = live_tracker.summary(prefix="sr_train")   # SR sotto la policy MISTA (alpha)
+        logs = live_tracker.summary(prefix="sr_train")   # SR below la policy MISTA (alpha)
         live_tracker.reset_counters()
         for key in ("student", "teacher"):
             succ, n = driver_counts[key]
@@ -223,16 +223,16 @@ def patch_training_hooks(
         return logs
 
     # --------------------------------------------------------------- act probe
-    # Distillation.act non espone facilmente l'ultima coppia (student, teacher)
+    # Distillation.act does not readily expose the latest (student, teacher) pair
     # azione ai fini del logging: la intercettiamo con un secondo layer di patch
-    # SOPRA quello di alpha_mix (o sopra l'act originale se alpha_mix non e' usato).
+    # above that di alpha_mix (o above l'act originale se alpha_mix NOT and used).
     orig_act = alg.act
 
-    # OnPolicyRunner.log() (stock) assume policy PPO-style con .action_std — non
-    # esiste per BC/distillazione (nessuna gaussiana, output deterministico).
-    # Fake attribute a costo zero: un tensore 1-elemento, cosi' .mean() non crasha
-    # e il log mostra "0.00" per quella riga (innocuo, non e' una metrica valida
-    # in questo regime).
+    # OnPolicyRunner.log() (stock) assume policy PPO-style con .action_std — NOT
+    # esiste per BC/distillazione (no gaussiana, output deterministico).
+    # Fake attribute a costo zero: un tensore 1-elemento, cosi' .mean() NOT crasha
+    # and the log mostra "0.00" per quella riga (innocuo, NOT and una metrica valida
+    # in this regime).
     if not hasattr(alg.policy, "action_std"):
         alg.policy.action_std = torch.zeros(1, device=device)
 
@@ -240,8 +240,8 @@ def patch_training_hooks(
         a = orig_act(obs, teacher_obs)
         state["last_student_a"] = alg.transition.actions.detach()
         state["last_teacher_a"] = alg.transition.privileged_actions.detach()
-        # maschera nell'istante esatto in cui act() l'ha usata per decidere
-        # l'esecuzione — serve al proxy bc/dagger loss split qui sotto.
+        # maschera nell'istante esatto in cui act() l'ha used per decidere
+        # l'esecuzione — serve al proxy bc/dagger loss split here below.
         state["last_mask"] = (
             alpha_state["mask"].clone() if alpha_state and alpha_state["mask"] is not None else None
         )
@@ -274,7 +274,7 @@ def patch_training_hooks(
     stop_sentinel = Path(_log_dir) / "STOP_EARLY"
 
     orig_update = alg.update
-    _spy_update = capture_preclip_norm(orig_update, max_grad_norm=1.0)  # stesso valore di G1StudentAlgorithmCfg
+    _spy_update = capture_preclip_norm(orig_update, max_grad_norm=1.0)  # stesso value di G1StudentAlgorithmCfg
 
     def update():
         lr = _lr_at(state["it"])
@@ -295,17 +295,17 @@ def patch_training_hooks(
 
         if state["it"] % metrics_interval == 0 and state["last_student_a"] is not None:
             logs.update(grad_norms(alg.policy.student, lr))
-            if state["it"] % (metrics_interval * 5) == 0:   # <-- 12 spazi, non 13
+            if state["it"] % (metrics_interval * 5) == 0:   # <-- 12 spazi, NOT 13
                 last_linear = [m for m in alg.policy.student.head.modules() if isinstance(m, torch.nn.Linear)][-1]
                 if last_linear.weight.grad is not None:
                     logs["grad/hist/head_last_layer"] = last_linear.weight.grad.detach().flatten().cpu()
             with torch.no_grad():
                 logs.update(regression_metrics(state["last_student_a"], state["last_teacher_a"]))
 
-                # Proxy bc/dagger split — NON e' la loss che Distillation.update()
+                # Proxy bc/dagger split — NOT and la loss che Distillation.update()
                 # ottimizza (quella gira su minibatch bufferizzati, aggregata,
-                # senza distinzione per-env). Questo e' un MSE calcolato
-                # sull'ULTIMO step di rollout live, letto dalla stessa coppia
+                # without distinzione per-env). this and un MSE calcolato
+                # on the LAST live rollout step, read from the same pair
                 # (last_student_a, last_teacher_a) gia' catturata da act_probe,
                 # zero costo aggiuntivo. Serve a vedere SE la componente DAgger
                 # (stati student, fuori distribuzione) e' sistematicamente
@@ -331,8 +331,8 @@ def patch_training_hooks(
             clamp.reset_stats()
             motion.reset()
 
-            # kill criteria SOLO su dati gia' prodotti dal rollout reale (nessuna
-            # chiamata extra a env.step/reset -> nessun rischio di desync)
+            # kill criteria only su data already prodotti dal rollout real (no
+            # chiamata extra a env.step/reset -> no rischio di desync)
             viol = logs.get("limit_viol/any_rate", 0.0)
             if viol > 0.05:
                 raise KillCriteriaTriggered(
@@ -341,16 +341,16 @@ def patch_training_hooks(
                 )
 
         # early-stop su SR live (student-driven), stesso costo zero — sostituisce
-        # il vecchio schema col processo esterno, che resta come sentinel manuale.
+        # il old schema col processo esterno, che remains come sentinel manuale.
         #
-        # CRITERIO: non un delta fisso sulla stima puntuale (con la varianza di
+        # CRITERIO: NOT un delta fisso on the stima puntuale (with the varianza di
         # una proporzione, "cur_sr > best_sr + 0.01" scatta per rumore tanto
         # quanto per un miglioramento vero). Uso il limite INFERIORE dell'intervallo
-        # di Wilson: "e' un miglioramento" solo se la nuova finestra e'
-        # significativamente sopra la stima puntuale precedente, non solo sopra
-        # per caso. n_min=200 e' un floor di sanita' (SE ~3.5% a SR~0.5), non il
+        # di Wilson: "and un miglioramento" only se la new finestra and
+        # significativamente above la stima puntuale precedente, NOT only above
+        # per caso. n_min=200 and un floor di sanita' (SE ~3.5% a SR~0.5), NOT il
         # vincolo stringente — con 1024 env paralleli la finestra tipica ne ha
-        # gia' ordini di grandezza di piu'.
+        # already ordini di grandezza di more.
         if state["it"] % eval_interval == 0:
             n_student = driver_counts["student"][1]
             n_min = 200
@@ -374,7 +374,7 @@ def patch_training_hooks(
             else:
                 print(f"[training_hooks] finestra con solo {n_student} episodi student-driven "
                       f"(< {n_min}), salto il controllo early-stop a iter {state['it']}.")
-            # reset dei contatori driver per la prossima finestra di stima
+            # reset dei contatori driver for the prossima finestra di stima
             driver_counts["student"] = [0, 0]
             driver_counts["teacher"] = [0, 0]
 

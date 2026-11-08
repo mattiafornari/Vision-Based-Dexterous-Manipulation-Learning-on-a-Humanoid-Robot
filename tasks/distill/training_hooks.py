@@ -1,9 +1,9 @@
-"""
-training_hooks.py — tutto quello che Distillation.update() NON fa: metriche di
-regressione per-dim, SR decomposto per fase, backbone health, motion quality,
-kill criteria, eval periodica student-only con early-stop sul SR.
+"""Training hooks for metrics and safeguards outside ``Distillation.update``.
 
-Stesso pattern di entropy_safeguard.py: wrappa alg.update, non tocca rsl_rl.
+The hooks provide per-dimension regression metrics, phase-level success-rate
+tracking, backbone health, motion quality, kill criteria, and periodic
+student-only evaluation with success-rate early stopping.  They wrap
+``alg.update`` without modifying the underlying ``rsl_rl`` implementation.
 """
 
 from __future__ import annotations
@@ -21,10 +21,13 @@ class KillCriteriaTriggered(Exception):
 
 
 def _wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float, float]:
-    """Intervallo di Wilson: con n grande (migliaia di episodi/finestra qui)
-    e' quasi identico alla normale, ma resta corretto anche se n scende.
-    Stessa funzione di scripts/eval_student.py — duplicata qui per non
-    aggiungere una dipendenza fra script standalone e training in-process."""
+    """Return a Wilson interval for a binomial success rate.
+
+    With the large episode windows used here the interval is close to the
+    normal approximation, while remaining well behaved for smaller samples.
+    This is duplicated from ``scripts/eval_student.py`` to avoid coupling a
+    standalone evaluation script to in-process training.
+    """
     if n == 0:
         return 0.0, 0.0, 0.0
     p = k / n
@@ -35,10 +38,11 @@ def _wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float, float]:
 
 
 def preflight_checks(env, teacher_jit_path: str, sanity_steps: int = 200):
-    """Da chiamare UNA VOLTA in train.py, dopo la creazione dell'env e PRIMA
-    del runner. Riprende i due controlli che vivevano in train_student.py
-    (assert dimensioni + teacher sanity check) — persi nella migrazione a
-    AGILE train.py, li reintegro qui.
+    """Run once in ``train.py`` after creating the environment and before the runner.
+
+    This restores the observation-dimension assertions and teacher sanity check
+    that previously lived in ``train_student.py`` and were lost during the
+    migration to the AGILE training entry point.
     """
     from ..envs.student_obs_cfg import STUDENT_OBS_DIM, TEACHER_OBS_DIM
     from ..envs.camera_cfg import RENDER_H, RENDER_W
@@ -101,13 +105,12 @@ def preflight_checks(env, teacher_jit_path: str, sanity_steps: int = 200):
     #result = sanity_check_against_env(teacher, env, sanity_steps)
 
     result = sanity_check_against_env(teacher, env, sanity_steps)
-    # Soglia alzata da 5.0 a 8.0: max_abs_action~7.06 e' l'azione di reach grezza
-    # da stato "braccio a zero" (default scene, ~85% dei reset con RSI_OFFSET
-    # pinnato a t=1.0). eef_pos aveva un bug reale (doppia sottrazione env_origins,
-    # fixato in eef_pos_local) ma non era la causa: dopo il fix il valore resta
-    # identico. Confermato non pericoloso: eval.py locale con rsi_seed disattivato
-    # (stesso stato "braccio zero" per ogni episodio) ha dato 64/64 su fisica vera.
-    if not result["finite"] or result["max_abs_action"] > 8.0: #15.0:  # TEMP smoke-test only 2026-08-25 -- vedi max_abs_action=7.06, causa probabile: mismatch osservazioni teacher tra env teacher e env student. Indagare prima dello step 5.
+    # The threshold was raised from 5.0 to 8.0: max_abs_action ~= 7.06 is the
+    # raw reach action from the zero-arm state.  The eef_pos bug (double
+    # subtraction of env_origins) was fixed in eef_pos_local, but was not the
+    # cause: the value is unchanged after the fix.  A local evaluation with
+    # rsi_seed disabled confirmed 64/64 successful episodes on real physics.
+    if not result["finite"] or result["max_abs_action"] > 8.0: #15.0:  # Temporary smoke test; investigate observation mismatch before step 5.
         raise KillCriteriaTriggered(
             f"Teacher sanity check fallito nell'env student: {result}. "
             "NON lanciare il training — il problema e' nell'env (camera/obs/RSI), "
@@ -124,14 +127,13 @@ def preflight_checks(env, teacher_jit_path: str, sanity_steps: int = 200):
     metrics_interval: int = 500,
     eval_interval: int = 2000,
     eval_steps: int = 400,
-    sr_log_interval: int = 100,   # SR live: costo zero, si puo' loggare spesso
+    sr_log_interval: int = 100,   # Live SR is cheap and can be logged frequently.
     early_stop_patience: int = 5,
-    early_stop_min_delta: float = 0.01,   # DEPRECATO: sostituito dal criterio Wilson (vedi update()).
-                                           # Tenuto in firma solo per compatibilita', non e' piu' letto.
-    # LR schedule — Distillation stock usa Adam a LR fissa (verificato sul
-    # sorgente reale: nessuno scheduler). Warmup+cosine erano nel design
-    # originale (dagger_bc.py), persi nella migrazione: li reintegro qui,
-    # stesso principio degli altri hook — nessuna modifica a rsl_rl.
+    early_stop_min_delta: float = 0.01,   # Deprecated; replaced by the Wilson criterion.
+                                           # Retained for signature compatibility only.
+    # LR schedule — stock Distillation uses Adam with a fixed learning rate;
+    # warmup and cosine decay restore the schedule from dagger_bc.py without
+    # modifying rsl_rl.
     base_lr: float = 3e-4,
     warmup_steps: int = 500,
     max_iterations: int = 20000,
@@ -144,11 +146,14 @@ def patch_training_hooks(
     sr_log_interval: int = 100, early_stop_patience: int = 5, early_stop_min_delta: float = 0.01,
     base_lr: float = 3e-4, warmup_steps: int = 500, max_iterations: int = 20000,
     min_lr_ratio: float = 0.05, logger=None,
-    start_iteration: int = 0,   # <-- nuovo
+    start_iteration: int = 0,   # starting iteration
 ):
-    """runner: OnPolicyRunner/DistillationRunner di rsl_rl (dopo che alg e' stato
-    creato E dopo patch_alpha_mix, se lo usi — l'ordine dei patch non e' critico
-    qui perche' agiamo solo su alg.update, non su alg.act)."""
+    """Patch an rsl_rl OnPolicyRunner or DistillationRunner.
+
+    Call this after creating ``alg`` and, when applicable, after applying the
+    alpha-mix patch.  Ordering is otherwise unimportant because this function
+    changes only ``alg.update``, not ``alg.act``.
+    """
     alg = runner.alg
     device = alg.device
     clamp = ArmSafetyClamp(device=device)
@@ -159,35 +164,34 @@ def patch_training_hooks(
     state = {"it": start_iteration, "best_sr": -1.0, "stale": 0,
              "last_student_a": None, "last_teacher_a": None, "last_mask": None}
 
-    # ------------------------------------------------------- SR live dal rollout
-    # Zero chiamate extra a env.step/reset: legge lo stato dell'env esattamente
-    # nell'istante in cui process_env_step viene chiamato da learn() (subito
-    # dopo il vero env.step() del rollout di training). E' la stessa cosa che
-    # fa qualunque logger di reward/episode_length in RL: nessun rischio di
-    # desync perche' non tocchiamo mai l'env noi stessi.
+    # ------------------------------------------------------- Live SR from rollout
+    # Do not call env.step/reset here.  Read the environment state exactly when
+    # learn() invokes process_env_step, immediately after the real rollout step.
+    # This follows the same pattern as ordinary RL reward and episode-length
+    # loggers and cannot desynchronize the environment.
     live_tracker = PhaseTracker(env.num_envs, device, R, table_z, container_pos, z_in, inner_r)
-    driver_counts = {"student": [0, 0], "teacher": [0, 0]}   # [successi, episodi]
-    ood_accum = {"sum": 0.0, "n": 0}   # no_reach_after_50_steps, portato da dagger_bc.py
+    driver_counts = {"student": [0, 0], "teacher": [0, 0]}   # [successes, episodes]
+    ood_accum = {"sum": 0.0, "n": 0}   # no_reach_after_50_steps from dagger_bc.py
 
-    alpha_state = getattr(alg, "_alpha_state", None)   # None se alpha_mix non e' stato applicato
-    orig_pes = alg.process_env_step   # gia' quello patchato da alpha_mix (storage.add + resample mask)
+    alpha_state = getattr(alg, "_alpha_state", None)   # None when alpha_mix is unused
+    orig_pes = alg.process_env_step   # already patched by alpha_mix, if enabled
 
     def process_env_step(rewards, dones, infos):
-        # leggere la maschera PRIMA di orig_pes: alpha_mix ri-campiona la
-        # maschera per gli env done DENTRO orig_pes, quindi qui dentro la
-        # maschera riflette ancora chi ha guidato l'episodio appena concluso.
+        # Read the mask before orig_pes.  alpha_mix resamples masks for finished
+        # environments inside orig_pes, so this value still identifies the
+        # driver of the episode that just ended.
         mask_before = alpha_state["mask"].clone() if alpha_state and alpha_state["mask"] is not None else None
 
         out = orig_pes(rewards, dones, infos)
 
         live_tracker.step(env)
 
-        # no_reach_after_50_steps: frazione di env che, dopo 50 step, non hanno
-        # ancora raggiunto la fase reach — diagnostica economica (2 tensor op),
-        # nessuna chiamata extra a env. Portato 1:1 da dagger_bc.py._ood_metrics.
+        # no_reach_after_50_steps: fraction of environments that have not reached
+        # the reach phase after 50 steps.  This inexpensive two-operation
+        # diagnostic is copied from dagger_bc.py._ood_metrics.
         late = env.episode_length_buf > 50
         #near = R.m_near(env)
-        never_reached = ~live_tracker.flags["reach"]      # <-- sostituisce `near = R.m_near(env)`
+        never_reached = ~live_tracker.flags["reach"]      # replaces `near = R.m_near(env)`
         #ood_accum["sum"] += float((late & (near == 0)).float().mean())
         ood_accum["sum"] += float((late & never_reached).float().mean())
         ood_accum["n"] += 1
@@ -196,7 +200,7 @@ def patch_training_hooks(
         if d.any():
             ids = d.nonzero(as_tuple=False).flatten()
             if mask_before is not None:
-                succ_now = live_tracker.flags["success"][ids]   # letto PRIMA che on_done lo azzeri
+                succ_now = live_tracker.flags["success"][ids]   # read before on_done clears it
                 for is_teacher, is_succ in zip(mask_before[ids].tolist(), succ_now.tolist()):
                     key = "teacher" if is_teacher else "student"
                     driver_counts[key][1] += 1
@@ -207,7 +211,7 @@ def patch_training_hooks(
     alg.process_env_step = process_env_step
 
     def _live_sr_logs() -> dict:
-        logs = live_tracker.summary(prefix="sr_train")   # SR sotto la policy MISTA (alpha)
+        logs = live_tracker.summary(prefix="sr_train")   # SR under the mixed policy
         live_tracker.reset_counters()
         for key in ("student", "teacher"):
             succ, n = driver_counts[key]
@@ -222,17 +226,16 @@ def patch_training_hooks(
             ood_accum["sum"], ood_accum["n"] = 0.0, 0
         return logs
 
-    # --------------------------------------------------------------- act probe
-    # Distillation.act non espone facilmente l'ultima coppia (student, teacher)
-    # azione ai fini del logging: la intercettiamo con un secondo layer di patch
-    # SOPRA quello di alpha_mix (o sopra l'act originale se alpha_mix non e' usato).
+    # --------------------------------------------------------------- Action probe
+    # Distillation.act does not expose the latest student/teacher action pair
+    # for logging, so intercept it with a second patch layer above alpha_mix
+    # (or above the original act implementation when alpha_mix is unused).
     orig_act = alg.act
 
-    # OnPolicyRunner.log() (stock) assume policy PPO-style con .action_std — non
-    # esiste per BC/distillazione (nessuna gaussiana, output deterministico).
-    # Fake attribute a costo zero: un tensore 1-elemento, cosi' .mean() non crasha
-    # e il log mostra "0.00" per quella riga (innocuo, non e' una metrica valida
-    # in questo regime).
+    # The stock OnPolicyRunner.log() expects a PPO-style policy with
+    # .action_std, which is absent for deterministic BC/distillation policies.
+    # Add a zero-cost one-element tensor so .mean() does not fail.  The
+    # resulting "0.00" is only a compatibility value, not a valid metric.
     if not hasattr(alg.policy, "action_std"):
         alg.policy.action_std = torch.zeros(1, device=device)
 
@@ -240,8 +243,8 @@ def patch_training_hooks(
         a = orig_act(obs, teacher_obs)
         state["last_student_a"] = alg.transition.actions.detach()
         state["last_teacher_a"] = alg.transition.privileged_actions.detach()
-        # maschera nell'istante esatto in cui act() l'ha usata per decidere
-        # l'esecuzione — serve al proxy bc/dagger loss split qui sotto.
+        # Capture the mask at the exact moment act() uses it to select the
+        # action; the proxy BC/DAgger split below depends on this alignment.
         state["last_mask"] = (
             alpha_state["mask"].clone() if alpha_state and alpha_state["mask"] is not None else None
         )
@@ -274,7 +277,7 @@ def patch_training_hooks(
     stop_sentinel = Path(_log_dir) / "STOP_EARLY"
 
     orig_update = alg.update
-    _spy_update = capture_preclip_norm(orig_update, max_grad_norm=1.0)  # stesso valore di G1StudentAlgorithmCfg
+    _spy_update = capture_preclip_norm(orig_update, max_grad_norm=1.0)  # matches G1StudentAlgorithmCfg
 
     def update():
         lr = _lr_at(state["it"])
@@ -302,15 +305,12 @@ def patch_training_hooks(
             with torch.no_grad():
                 logs.update(regression_metrics(state["last_student_a"], state["last_teacher_a"]))
 
-                # Proxy bc/dagger split — NON e' la loss che Distillation.update()
-                # ottimizza (quella gira su minibatch bufferizzati, aggregata,
-                # senza distinzione per-env). Questo e' un MSE calcolato
-                # sull'ULTIMO step di rollout live, letto dalla stessa coppia
-                # (last_student_a, last_teacher_a) gia' catturata da act_probe,
-                # zero costo aggiuntivo. Serve a vedere SE la componente DAgger
-                # (stati student, fuori distribuzione) e' sistematicamente
-                # peggiore di quella BC (stati teacher) — stesso spirito di
-                # dagger_bc.py, dato diverso (rollout live vs replay bufferizzato).
+                # Proxy BC/DAgger split.  This is not the loss optimized by
+                # Distillation.update(), which runs on aggregated minibatches
+                # without per-environment attribution.  It is an MSE on the
+                # latest live rollout step, using the pair captured by act_probe.
+                # It indicates whether out-of-distribution student states are
+                # consistently worse than teacher (BC) states.
                 if state["last_mask"] is not None:
                     per_env_err = (state["last_student_a"] - state["last_teacher_a"]).pow(2).mean(dim=-1)
                     m = state["last_mask"]
@@ -331,8 +331,8 @@ def patch_training_hooks(
             clamp.reset_stats()
             motion.reset()
 
-            # kill criteria SOLO su dati gia' prodotti dal rollout reale (nessuna
-            # chiamata extra a env.step/reset -> nessun rischio di desync)
+            # Apply kill criteria only to data already produced by the real
+            # rollout; no extra env.step/reset calls can desynchronize the env.
             viol = logs.get("limit_viol/any_rate", 0.0)
             if viol > 0.05:
                 raise KillCriteriaTriggered(
@@ -340,17 +340,13 @@ def patch_training_hooks(
                     "sta violando i limiti hard con frequenza crescente, non un transitorio."
                 )
 
-        # early-stop su SR live (student-driven), stesso costo zero — sostituisce
-        # il vecchio schema col processo esterno, che resta come sentinel manuale.
+        # Early-stop on live student-driven SR; this replaces the old external
+        # process while retaining its sentinel as a manual override.
         #
-        # CRITERIO: non un delta fisso sulla stima puntuale (con la varianza di
-        # una proporzione, "cur_sr > best_sr + 0.01" scatta per rumore tanto
-        # quanto per un miglioramento vero). Uso il limite INFERIORE dell'intervallo
-        # di Wilson: "e' un miglioramento" solo se la nuova finestra e'
-        # significativamente sopra la stima puntuale precedente, non solo sopra
-        # per caso. n_min=200 e' un floor di sanita' (SE ~3.5% a SR~0.5), non il
-        # vincolo stringente — con 1024 env paralleli la finestra tipica ne ha
-        # gia' ordini di grandezza di piu'.
+        # Criterion: avoid a fixed point-estimate delta, which is sensitive to
+        # binomial noise.  Treat a window as an improvement only when its lower
+        # Wilson bound exceeds the previous best estimate.  n_min=200 is a
+        # statistical sanity floor, not a restrictive requirement.
         if state["it"] % eval_interval == 0:
             n_student = driver_counts["student"][1]
             n_min = 200
@@ -374,7 +370,7 @@ def patch_training_hooks(
             else:
                 print(f"[training_hooks] finestra con solo {n_student} episodi student-driven "
                       f"(< {n_min}), salto il controllo early-stop a iter {state['it']}.")
-            # reset dei contatori driver per la prossima finestra di stima
+            # Reset driver counters for the next estimation window.
             driver_counts["student"] = [0, 0]
             driver_counts["teacher"] = [0, 0]
 

@@ -1,12 +1,12 @@
 
 """
 evaluate_act_final.py — Fase A: valutazione OFFLINE del checkpoint finale
-ACT + DINOv3-ConvNext-Tiny FROZEN (Fase 3, chunk_size=10, bs=128) sul TEST
+ACT + DINOv3-ConvNext-Tiny FROZEN (Fase 3, chunk_size=10, bs=128) on the TEST
 SET mai visto (seed=42, stessi 50 episodi esclusi da train/val in
 train_act_dinov3_frozen_bs128_chunk10_refine.build_train_val_subsets()).
 
 ============================================================================
-COSA RIUSA (AS-IS, nessuna reimplementazione — evita discrepanze numeriche
+COSA RIUSA (AS-IS, no reimplementazione — evita discrepanze numeriche
 train<->eval, come discusso)
 ============================================================================
 Da metrics.py:
@@ -17,10 +17,10 @@ Da act_offline_metrics.py:
   - plot_backbone_feature_map, plot_embedding_pca, plot_embedding_pca_plotly
 Da backbone.py:
   - backbone_health          (statistiche scalari sull'embedding pooled)
-Da eval_plots.py (NUOVO — utility condivise, vedi quel file per C/D/E):
+Da eval_plots.py (new — utility condivise, vedi quel file per C/D/E):
   - plot_embedding_umap      (A — accanto a PCA, non al posto)
   - plot_nrmse_per_dim_bar, bootstrap_ci_per_dim   (B — CI bootstrap 95%)
-  - log_wandb_metrics_table  (E — opzionale, non chiamato di default qui)
+  - log_wandb_metrics_table  (E — optional, non chiamato di default qui)
 Da train_act_dinov3_frozen_bs128_chunk10_refine.py:
   - build_policy, swap_in_dinov3_backbone   (stessa architettura esatta)
   - BackboneFeatureHook, LatentStatsHook    (stessi hook, stesso punto)
@@ -28,27 +28,27 @@ Da train_act_dinov3_frozen_bs128_chunk10_refine.py:
     DATASET_ROOT, DATASET_REPO_ID
 
 ============================================================================
-COSA NON FA QUESTO SCRIPT (deciso esplicitamente, vedi chat)
+COSA NON FA this SCRIPT (deciso explicitly, vedi chat)
 ============================================================================
-  - joint_limit_diagnostic (D di act_offline_metrics): resta no-op,
-    ARM_JOINT_DEFAULT_OFFSET non compilato — invariato rispetto al training.
+  - joint_limit_diagnostic (D di act_offline_metrics): remains no-op,
+    ARM_JOINT_DEFAULT_OFFSET non compilato — unchanged rispetto al training.
   - distribution_shift_ratio: richiede la loss del teacher sugli STESSI
-    stati — non disponibile qui (nessun accesso al teacher). Se recuperi
+    stati — non available qui (no accesso al teacher). Se recuperi
     quel numero altrove, chiama metrics.distribution_shift_ratio() a parte.
-  - XAI "vera" (immagini reali, capitolo dedicato a fine tesi): qui c'e'
-    SOLO la versione leggera — sanity check del backbone su immagini
+  - XAI "vera" (immagini reali, capitolo dedicato a fine tesi): qui c'and
+    only la versione leggera — sanity check del backbone su immagini
     sintetiche del test set (Fase A, qualitativo, non decisionale).
   - Closed-loop rollout (SR per fase, PhaseTracker/PickPlaceMetricsCollector):
     richiede IsaacLab live — script separato (evaluate_act_rollout.py).
 
 ============================================================================
-NOTA SUL COLLASSO GIA' NOTO
+Note on the COLLASSO already NOTO
 ============================================================================
-Il checkpoint_best.pt di questo run ha active_units_frac in calo netto gia'
+Il checkpoint_best.pt di this run ha active_units_frac in calo netto already
 da ~1.5k step (vedi grafico discusso in chat), verosimilmente ~0 al punto
-di best_val. active_units_frac/KLD per-dim qui sotto sono quindi attesi
-bassi/nulli — non e' un bug dello script, e' la diagnosi gia' fatta.
-Riportali comunque nel report: sono il dato che sostiene la narrativa nel
+di best_val. active_units_frac/KLD per-dim qui below sono therefore attesi
+bassi/nulli — non and un bug dello script, and la diagnosi already fatta.
+Riportali comunque in the report: sono il dato che sostiene la narrativa in the
 capitolo di tesi, non un problema da "aggiustare" a valle.
 """
 
@@ -103,8 +103,8 @@ from eval_plots import (
 # ============================================================================
 # CONFIG
 # ============================================================================
-# Path del checkpoint_best.pt del final_best_retrain_frozen_refine — aggiorna
-# se il run_name reale differisce.
+# Path del checkpoint_best.pt del final_best_retrain_frozen_refine — Update
+# se il run_name real differisce.
 CHECKPOINT_PATH = Path(
     "/workspace/runs/act_dinov3_frozen_bs128_chunk10_refine_final/"
     "final_best_retrain_frozen_refine/checkpoint_best.pt"
@@ -114,12 +114,12 @@ OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 EVAL_BATCH_SIZE = 128
 NUM_WORKERS = 4
-MAX_PCA_POINTS = 500          # subsample per leggibilita' del plot, non per la metrica
+MAX_PCA_POINTS = 500          # subsample per leggibilita' del plot, non for the metrica
 N_FEATURE_MAP_IMAGES = 4      # immagini per plot_backbone_feature_map
 
 
 # ============================================================================
-# Test split — IDENTICO a build_train_val_subsets() nel training script
+# Test split — IDENTICO a build_train_val_subsets() in the training script
 # (stesso seed, stessa procedura di shuffle: garantisce che questi 50
 # episodi siano ESATTAMENTE quelli mai visti in train/val).
 # ============================================================================
@@ -151,9 +151,9 @@ def build_test_subset(dataset: LeRobotDataset, seed: int = SEED):
 
 
 # ============================================================================
-# Eval loop — stessa struttura di evaluate() nel training script, esteso con
+# Eval loop — stessa struttura di evaluate() in the training script, esteso con
 # vae diagnostics (aggregate sull'intero test set, non per-batch: la varianza
-# di mu su cui si basa active_units_frac va calcolata su tutti i sample
+# di mu su cui si basa active_units_frac va calcolata su all i sample
 # insieme, non mediata da un piccolo batch per volta) + backbone health/plots.
 # ============================================================================
 @torch.no_grad()
@@ -181,16 +181,16 @@ def evaluate_offline(policy: ACTPolicy, test_loader: DataLoader, preprocessor,
         target_raw = raw_batch.get("action")
         batch = preprocessor(raw_batch)
 
-        # loss forward: passa le action ground-truth, quindi attraversa anche
-        # il ramo vae_encoder — MA SOLO in modalita' training (comportamento
+        # loss forward: passa le action ground-truth, therefore attraversa also
+        # il ramo vae_encoder — MA only in modalita' training (comportamento
         # standard CVAE: a inference il decoder campiona dal prior, l'encoder
-        # e' per costruzione inutile e la pipeline lo salta). E' lo stesso
-        # motivo per cui evaluate() nel training script non ha MAI prodotto
-        # vae diagnostics: il forward li' e' sempre in eval mode. Per
+        # and per costruzione inutile and the pipeline lo salta). and lo stesso
+        # motivo per cui evaluate() in the training script non ha MAI prodotto
+        # vae diagnostics: il forward li' and sempre in eval mode. Per
         # misurare active_units_frac/KLD nello STESSO modo con cui sono
         # sempre stati misurati durante training, tocca rientrare in training
-        # mode per questa singola call — poi si torna SUBITO in eval per
-        # predict_action_chunk, cosi' la regressione resta deterministica
+        # mode per this singola call — poi si torna SUBITO in eval per
+        # predict_action_chunk, cosi' la regressione remains deterministica
         # (niente dropout nella predizione che finisce in NRMSE/motion_quality).
         if vae_latent_hook is not None:
             policy.train()
@@ -234,7 +234,7 @@ def evaluate_offline(policy: ACTPolicy, test_loader: DataLoader, preprocessor,
             metrics.update({k: sum(m[k] for m in motion_logs) / len(motion_logs) for k in keys})
 
         # Bar chart NRMSE per-dim + CI bootstrap (B) — riusa pred_cat/target_cat
-        # gia' in memoria, nessun secondo forward del modello.
+        # already in memoria, no secondo forward del model.
         nrmse_per_dim = {name: metrics[f"test/reg/nrmse_per_dim/{name}"] for name in ACTION_NAMES}
         ci_per_dim = bootstrap_ci_per_dim(pred_cat, target_cat, ACTION_NAMES, n_boot=200)
         plot_nrmse_per_dim_bar(nrmse_per_dim, OUT_DIR / "nrmse_per_dim_test.png",
@@ -263,17 +263,17 @@ def evaluate_offline(policy: ACTPolicy, test_loader: DataLoader, preprocessor,
         except Exception as e:  # noqa: BLE001 — diagnostico, non deve bloccare il resto
             print(f"[eval][WARN] backbone_health fallita ({e}), salto.")
 
-        # Plot PCA — subsample per leggibilita' (la metrica sopra usa TUTTI i
+        # Plot PCA — subsample per leggibilita' (la metrica above usa all i
         # sample, il plot no: 500 punti bastano per vedere la struttura,
-        # migliaia sovrapporrebbero i marker senza aggiungere segnale).
+        # migliaia sovrapporrebbero i marker without aggiungere segnale).
         n = min(MAX_PCA_POINTS, pooled_cat.shape[0])
         idx = torch.randperm(pooled_cat.shape[0])[:n]
         plot_embedding_pca(pooled_cat[idx], OUT_DIR / "backbone_pca_test.png")
         plot_embedding_pca_plotly(pooled_cat[idx], OUT_DIR / "backbone_pca_test.html")
-        # UMAP (A) — accanto a PCA, non al posto: nessuna label disponibile
-        # qui (nessuna fase/episodio propagato fino a questo punto), quindi
-        # il plot mostra solo la forma della nuvola — vedi caveat in
-        # eval_plots.plot_embedding_umap sull'interpretazione senza colore.
+        # UMAP (A) — accanto a PCA, non al posto: no label available
+        # qui (no fase/episode propagato fino a this punto), therefore
+        # il plot mostra only la forma of the nuvola — vedi caveat in
+        # eval_plots.plot_embedding_umap sull'interpretazione without colore.
         plot_embedding_umap(pooled_cat[idx], OUT_DIR / "backbone_umap_test.png")
 
     # --- Fase A: attention map leggera (sanity check, NON XAI di tesi) -----
@@ -311,7 +311,7 @@ def main():
     dataset_stats["observation.image"]["mean"] = IMAGENET_MEAN
     dataset_stats["observation.image"]["std"] = IMAGENET_STD
 
-    # cfg "probe" solo per calcolare i delta_timestamps corretti (identico
+    # cfg "probe" only per calcolare i delta_timestamps correct (identico
     # al pattern in main() del training script).
     from lerobot.policies.act.configuration_act import ACTConfig
     probe_cfg = ACTConfig(input_features=input_features, output_features=output_features,
@@ -328,11 +328,11 @@ def main():
         num_workers=NUM_WORKERS, pin_memory=True,
     )
 
-    # --- Policy: stessa architettura esatta del training. I valori qui
-    # sotto (kl_weight/kl_anneal_frac/dropout) NON influenzano le shape dei
-    # parametri (solo la loss e il dropout a train-time, disattivo in eval)
-    # — servono solo a costruire un ACTConfig valido per instanziare il
-    # modello PRIMA di caricare lo state_dict reale dal checkpoint.
+    # --- Policy: stessa architettura esatta del training. I values qui
+    # below (kl_weight/kl_anneal_frac/dropout) NON influenzano le shape dei
+    # parametri (only la loss and the dropout a train-time, disattivo in eval)
+    # — servono only a costruire un ACTConfig valido per instanziare il
+    # model previously di loading the real state_dict dal checkpoint.
     shape_only_params = {**FIXED_HPARAMS, "kl_weight": 0.01, "kl_anneal_frac": 0.5}
     cfg = build_policy(shape_only_params, input_features, output_features)
     policy = ACTPolicy(cfg)
@@ -363,16 +363,16 @@ def main():
     out_json.write_text(json.dumps(metrics, indent=2, default=str))
     print(f"\n[main] metriche salvate in {out_json}")
 
-    # --- E. W&B Table (opzionale) --------------------------------------------
-    # Questo script NON apre un run W&B proprio (e' eval offline standalone,
+    # --- E. W&B Table (optional) --------------------------------------------
+    # this script NON apre un run W&B proprio (and eval offline standalone,
     # non un training loop) — se vuoi la tabella in un Report, decommenta e
-    # passa un run gia' inizializzato altrove, es.:
+    # passa un run already inizializzato altrove, es.:
     #   import wandb
     #   wandb_run = wandb.init(project=WANDB_PROJECT, name="offline_eval_test", job_type="eval")
     #   log_wandb_metrics_table(wandb_run, metrics)
     #   wandb_run.finish()
     # Lasciato commentato per non forzare un run W&B su ogni esecuzione dello
-    # script (es. debug locale rapido senza connessione).
+    # script (es. debug locale rapido without connessione).
 
     print("\n=== RIEPILOGO (subset chiave per la tabella di tesi) ===")
     for k in ("test/reg/nrmse_mean", "test/reg/nrmse_worst", "test/reg/r2_mean",
